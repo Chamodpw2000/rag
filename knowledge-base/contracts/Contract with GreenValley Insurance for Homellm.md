@@ -63,7 +63,7 @@ Insurellm commits to providing comprehensive support to GreenValley Insurance, w
 **Signatures:**
 
 _________________________________  
-**[Name]**  
+**Avery Lancaster**  
 **Title**: CEO  
 **Insurellm, Inc.**
 

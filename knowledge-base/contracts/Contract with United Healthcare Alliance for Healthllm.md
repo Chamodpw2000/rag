@@ -241,7 +241,7 @@ Insurellm commits to comprehensive Enterprise-level support for United Healthcar
 **Signatures:**
 
 _________________________________
-**Jennifer Rodriguez**
+**Avery Lancaster**
 **Title**: Chief Executive Officer
 **Insurellm, Inc.**
 **Date**: May 15, 2025

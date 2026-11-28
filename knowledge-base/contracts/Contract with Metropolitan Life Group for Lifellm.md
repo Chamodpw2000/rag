@@ -183,7 +183,7 @@ Insurellm commits to comprehensive Enterprise-level support for Metropolitan Lif
 **Signatures:**
 
 _________________________________
-**Jennifer Rodriguez**
+**Avery Lancaster**
 **Title**: Chief Executive Officer
 **Insurellm, Inc.**
 **Date**: April 5, 2025

@@ -276,7 +276,7 @@ Insurellm commits to comprehensive Enterprise-level support for GlobalRe Partner
 **Signatures:**
 
 _________________________________
-**Jennifer Rodriguez**
+**Avery Lancaster**
 **Title**: Chief Executive Officer
 **Insurellm, Inc.**
 **Date**: April 28, 2025

@@ -166,7 +166,7 @@ Insurellm commits to comprehensive Enterprise-level support for National Claims 
 **Signatures:**
 
 _________________________________
-**Jennifer Rodriguez**
+**Avery Lancaster**
 **Title**: Chief Executive Officer
 **Insurellm, Inc.**
 **Date**: April 20, 2025

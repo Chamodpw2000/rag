@@ -234,7 +234,7 @@ Insurellm commits to comprehensive Enterprise-level support for SafeHaven Proper
 **Signatures:**
 
 _________________________________
-**Jennifer Rodriguez**
+**Avery Lancaster**
 **Title**: Chief Executive Officer
 **Insurellm, Inc.**
 **Date**: May 3, 2025

@@ -182,7 +182,7 @@ Insurellm commits to comprehensive Enterprise-level support for DriveSmart Insur
 **Signatures:**
 
 _________________________________
-**Jennifer Rodriguez**
+**Avery Lancaster**
 **Title**: Chief Executive Officer
 **Insurellm, Inc.**
 **Date**: March 20, 2025
