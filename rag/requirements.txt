@@ -1,0 +1,5 @@
+# Local development. boto3[crt] is needed for credentials from `aws login`;
+# the Lambda functions use their IAM role and don't need the [crt] extra.
+boto3[crt]
+openai
+tiktoken
