@@ -2,27 +2,40 @@
 
 One SQL statement does all of it:
   semantic : top VEC_K chunks by cosine distance to the question's embedding   (meaning)
-  keyword  : top KW_K chunks by full-text rank for the question's words         (exact terms)
+  keyword  : top KW_K chunks by full-text match on the question's words         (exact terms)
   merge    : score = 1/(RRF_K + vector rank) + 1/(RRF_K + keyword rank); keep the best TOP_N
 
-The keyword side ORs the question's words ('bizllm' | 'cost') instead of the default AND, so a
-chunk doesn't need every word to be found; chunks with more (and rarer) matches still rank higher.
-Precision comes later from RRF and the reranker.
+Keyword ordering, in two groups:
+  1. chunks that contain ALL of the question's words   ('ceo' & 'insurellm')
+  2. chunks that contain SOME of them                   ('ceo' | 'insurellm')
+  each group ordered by ts_rank_cd.
+PostgreSQL's ranking doesn't know how rare a word is, so with OR alone a word that appears
+everywhere ('insurellm', 'contract') drowns out the rare word that matters ('ceo', a contract
+number). Putting full matches first fixes that, and the OR group still finds chunks when no
+chunk has every word ("How much does Bizllm cost?" - no chunk contains 'cost').
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import logging
+import os
+from dataclasses import dataclass, replace
 
 from openai import OpenAI
 
 from ingest_core import Db, _vector_literal, embed_texts
 
+log = logging.getLogger(__name__)
+
 VEC_K = 20     # candidates from vector search
 KW_K = 20      # candidates from keyword search
 RRF_K = 60     # RRF damping constant (standard value)
 TOP_N = 25     # candidates passed on to the reranker
+RERANK_TOP = 8  # chunks kept after reranking (given to the answer model)
+RERANK_MODEL_ARN = os.environ.get(
+    "RERANK_MODEL_ARN", "arn:aws:bedrock:us-east-1::foundation-model/cohere.rerank-v3-5:0")
 
-_TSQUERY = "replace(websearch_to_tsquery('english', :qtext)::text, ' & ', ' | ')::tsquery"
+_ALL_TERMS = "websearch_to_tsquery('english', :qtext)"
+_ANY_TERM = f"replace({_ALL_TERMS}::text, ' & ', ' | ')::tsquery"
 
 HYBRID_SQL = f"""
 WITH semantic AS (
@@ -31,14 +44,16 @@ WITH semantic AS (
     ORDER BY embedding <=> CAST(:qvec AS vector)
     LIMIT :vec_k
 ), keyword AS (
-    SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.tsq) DESC) AS r
-    FROM chunks c, (SELECT {_TSQUERY} AS tsq) q
-    WHERE c.tsv @@ q.tsq
-    ORDER BY ts_rank_cd(c.tsv, q.tsq) DESC
+    SELECT c.id,
+           (c.tsv @@ q.all_terms) AS all_match,
+           row_number() OVER (ORDER BY (c.tsv @@ q.all_terms) DESC, ts_rank_cd(c.tsv, q.any_term) DESC) AS r
+    FROM chunks c, (SELECT {_ALL_TERMS} AS all_terms, {_ANY_TERM} AS any_term) q
+    WHERE c.tsv @@ q.any_term
+    ORDER BY (c.tsv @@ q.all_terms) DESC, ts_rank_cd(c.tsv, q.any_term) DESC
     LIMIT :kw_k
 )
 SELECT c.id, c.doc_path, c.chunk_index, c.doc_type, c.title, c.heading, c.content,
-       s.r AS vec_rank, k.r AS kw_rank,
+       s.r AS vec_rank, k.r AS kw_rank, k.all_match,
        (coalesce(1.0 / (:rrf_k + s.r), 0) + coalesce(1.0 / (:rrf_k + k.r), 0))::float8 AS rrf_score
 FROM semantic s
 FULL OUTER JOIN keyword k ON s.id = k.id
@@ -57,14 +72,17 @@ class Candidate:
     title: str
     heading: str
     content: str
-    vec_rank: int | None    # position in the vector list (1 = closest), None if not in it
-    kw_rank: int | None     # position in the keyword list, None if not in it
+    vec_rank: int | None      # position in the vector list (1 = closest), None if not in it
+    kw_rank: int | None       # position in the keyword list, None if not in it
+    kw_all: bool | None       # True if the chunk contains all of the question's words
     rrf_score: float
+    rrf_pos: int = 0                    # 1-based position after RRF
+    rerank_score: float | None = None   # 0..1 relevance from the reranker (None if not reranked)
 
 
 def keyword_query(db: Db, question: str) -> str:
-    """The tsquery the keyword side actually searches for (for display/debugging)."""
-    return db.execute(f"SELECT {_TSQUERY}::text", {"qtext": question})[0][0] or ""
+    """The OR query the keyword side searches with (for display/debugging)."""
+    return db.execute(f"SELECT {_ANY_TERM}::text", {"qtext": question})[0][0] or ""
 
 
 def hybrid_search(db: Db, oai: OpenAI, question: str, top_n: int = TOP_N) -> list[Candidate]:
@@ -73,4 +91,36 @@ def hybrid_search(db: Db, oai: OpenAI, question: str, top_n: int = TOP_N) -> lis
         "qvec": _vector_literal(qvec), "qtext": question,
         "vec_k": VEC_K, "kw_k": KW_K, "rrf_k": RRF_K, "top_n": top_n,
     })
-    return [Candidate(*row[:9], rrf_score=float(row[9])) for row in rows]
+    return [Candidate(*row[:10], rrf_score=float(row[10]), rrf_pos=i) for i, row in enumerate(rows, 1)]
+
+
+def rerank(client, question: str, candidates: list[Candidate],
+           top_n: int = RERANK_TOP) -> tuple[list[Candidate], bool]:
+    """Re-order candidates with Cohere Rerank 3.5 on Bedrock and keep the best top_n.
+
+    `client` is a boto3 "bedrock-agent-runtime" client. The model reads the question together
+    with each chunk and scores how well the chunk answers it (rerank_score, 0..1).
+    If Bedrock fails for any reason, the RRF order is used instead, so search keeps working.
+    Returns (chunks, reranked) where reranked=False means the fallback was used.
+    """
+    if not candidates:
+        return [], True
+    try:
+        resp = client.rerank(
+            queries=[{"type": "TEXT", "textQuery": {"text": question}}],
+            sources=[{"type": "INLINE",
+                      "inlineDocumentSource": {"type": "TEXT", "textDocument": {"text": c.content}}}
+                     for c in candidates],
+            rerankingConfiguration={
+                "type": "BEDROCK_RERANKING_MODEL",
+                "bedrockRerankingConfiguration": {
+                    "numberOfResults": min(top_n, len(candidates)),
+                    "modelConfiguration": {"modelArn": RERANK_MODEL_ARN},
+                },
+            },
+        )
+        return [replace(candidates[r["index"]], rerank_score=r["relevanceScore"])
+                for r in resp["results"]], True
+    except Exception as e:  # noqa: BLE001 - any failure falls back to RRF order
+        log.warning("rerank failed, using RRF order: %s", e)
+        return candidates[:top_n], False
