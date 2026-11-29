@@ -1,0 +1,275 @@
+[
+  {"id": "company-founded", "category": "fact",
+   "question": "When was Insurellm founded?",
+   "expected_answer": "2015. (Naming the founder, Avery Lancaster, is optional.)",
+   "expected_docs": ["company/about.md", "company/overview.md"]},
+
+  {"id": "company-hq", "category": "fact",
+   "question": "Where is Insurellm headquartered?",
+   "expected_answer": "San Francisco. (Also mentioning the other offices - New York, Austin, Chicago, Denver - is fine but not required.)",
+   "expected_docs": ["company/overview.md", "company/about.md"]},
+
+  {"id": "company-employees", "category": "fact",
+   "question": "How many employees does Insurellm have?",
+   "expected_answer": "32 employees.",
+   "expected_docs": ["company/overview.md", "company/about.md", "company/careers.md", "company/culture.md"]},
+
+  {"id": "company-first-product", "category": "fact",
+   "question": "What was Insurellm's first product?",
+   "expected_answer": "Markellm, the marketplace connecting consumers with insurance providers.",
+   "expected_docs": ["company/about.md"]},
+
+  {"id": "company-products", "category": "fact",
+   "question": "What products does Insurellm offer?",
+   "expected_answer": "Eight products: Carllm, Homellm, Lifellm, Healthllm, Bizllm, Markellm, Claimllm and Rellm.",
+   "expected_docs": ["company/overview.md"]},
+
+  {"id": "company-peak", "category": "fact",
+   "question": "How large was Insurellm at its peak?",
+   "expected_answer": "About 200 employees, reached by 2020. (The 12 offices are optional.)",
+   "expected_docs": ["company/about.md"]},
+
+  {"id": "people-ceo", "category": "lookalike",
+   "question": "Who is the CEO of Insurellm?",
+   "expected_answer": "Avery Lancaster, co-founder and CEO. (Must not name a client company's CEO.)",
+   "expected_docs": ["employees/Avery Lancaster.md"]},
+
+  {"id": "people-cto", "category": "fact",
+   "question": "Who is Insurellm's CTO?",
+   "expected_answer": "James Wilson is the Chief Technology Officer.",
+   "expected_docs": ["employees/James Wilson.md"]},
+
+  {"id": "people-alex-chen-title", "category": "fact",
+   "question": "What is Alex Chen's job title?",
+   "expected_answer": "Backend Software Engineer (the career history also notes a promotion to Senior Backend Software Engineer in March 2023; either is acceptable).",
+   "expected_docs": ["employees/Alex Chen.md"]},
+
+  {"id": "people-maya-thompson", "category": "lookalike",
+   "question": "What does Maya Thompson do and where is she based?",
+   "expected_answer": "Maya Thompson is a Data Engineer based in New York. (Must not use Maxine Thompson's details: Austin, Texas.)",
+   "expected_docs": ["employees/Maya Thompson.md"]},
+
+  {"id": "people-maxine-salary", "category": "fact",
+   "question": "What is Maxine Thompson's current salary?",
+   "expected_answer": "$120,000.",
+   "expected_docs": ["employees/Maxine Thompson.md"]},
+
+  {"id": "people-alex-chen-joined", "category": "fact",
+   "question": "When did Alex Chen join Insurellm?",
+   "expected_answer": "April 2020. (The starting role, Junior Backend Developer, is optional.)",
+   "expected_docs": ["employees/Alex Chen.md"]},
+
+  {"id": "people-alex-chen-rating", "category": "fact",
+   "question": "What overall performance rating did Alex Chen get in 2023?",
+   "expected_answer": "4.8 out of 5.",
+   "expected_docs": ["employees/Alex Chen.md"]},
+
+  {"id": "people-avery-before", "category": "fact",
+   "question": "What did Avery Lancaster do before founding Insurellm?",
+   "expected_answer": "Senior Product Manager at Innovate Insurance Solutions (2013-2015), and before that Business Analyst at Edge Analytics (2010-2013).",
+   "expected_docs": ["employees/Avery Lancaster.md"]},
+
+  {"id": "people-priya-role", "category": "fact",
+   "question": "What is Priya Sharma's role at Insurellm?",
+   "expected_answer": "Senior Data Scientist. (The location, San Francisco, is optional.)",
+   "expected_docs": ["employees/Priya Sharma.md"]},
+
+  {"id": "people-qa-engineer", "category": "fact",
+   "question": "Who is the QA Engineer at Insurellm?",
+   "expected_answer": "Daniel Park. (The location, Austin, Texas, is optional.)",
+   "expected_docs": ["employees/Daniel Park.md"]},
+
+  {"id": "people-mobile-dev", "category": "fact",
+   "question": "Which employee is a Mobile Developer?",
+   "expected_answer": "Kevin Zhang. (The location, San Francisco, is optional.)",
+   "expected_docs": ["employees/Kevin Zhang.md"]},
+
+  {"id": "pricing-bizllm", "category": "pricing",
+   "question": "How much does Bizllm cost?",
+   "expected_answer": "Business Tier $6,000/month, Professional Tier $12,000/month, Enterprise Tier custom pricing.",
+   "expected_docs": ["products/Bizllm.md"]},
+
+  {"id": "pricing-carllm", "category": "pricing",
+   "question": "What are Carllm's pricing tiers?",
+   "expected_answer": "Basic Tier $1,000/month, Professional Tier $2,500/month, Enterprise Tier $5,000/month.",
+   "expected_docs": ["products/Carllm.md"]},
+
+  {"id": "pricing-healthllm-pro", "category": "pricing",
+   "question": "How much is the Healthllm Professional Tier?",
+   "expected_answer": "$15,000 per month.",
+   "expected_docs": ["products/Healthllm.md"]},
+
+  {"id": "pricing-lifellm-starter", "category": "pricing",
+   "question": "What does Lifellm's Starter Tier cost?",
+   "expected_answer": "$3,500 per month.",
+   "expected_docs": ["products/Lifellm.md"]},
+
+  {"id": "pricing-markellm", "category": "pricing",
+   "question": "How does Markellm charge insurance providers?",
+   "expected_answer": "A Basic Listing Fee of $199/month plus performance-based pricing of $25 per lead. (Mentioning an optional analytics add-on from a client contract - $99/month for ConnectInsure, $9.99/month for Belvedere - is fine if attributed to that contract. The $9.99/month 'Premium Features' on the product page is a consumer subscription; presenting it as a provider fee is wrong.)",
+   "expected_docs": ["products/Markellm.md"]},
+
+  {"id": "pricing-claimllm-advanced", "category": "pricing",
+   "question": "What is the price of Claimllm's Advanced Tier?",
+   "expected_answer": "$9,500 per month. (Who the tier is for - mid-sized insurers, up to 25,000 claims a year - is optional.)",
+   "expected_docs": ["products/Claimllm.md"]},
+
+  {"id": "pricing-homellm-standard", "category": "pricing",
+   "question": "How much does the Homellm Standard Tier cost?",
+   "expected_answer": "Starting at $10,000 per month.",
+   "expected_docs": ["products/Homellm.md"]},
+
+  {"id": "pricing-rellm-pro", "category": "pricing",
+   "question": "What is the cost of the Rellm Professional Plan?",
+   "expected_answer": "$10,000 per month.",
+   "expected_docs": ["products/Rellm.md"]},
+
+  {"id": "contract-re-2025-e-0203", "category": "identifier",
+   "question": "What is contract RE-2025-E-0203?",
+   "expected_answer": "The Rellm enterprise contract between Insurellm and GlobalRe Partners, dated April 28, 2025, for 48 months.",
+   "expected_docs": ["contracts/Contract with GlobalRe Partners for Rellm.md"]},
+
+  {"id": "contract-hl-2025-0124", "category": "identifier",
+   "question": "Which client has contract number HL-2025-0124?",
+   "expected_answer": "Advantage Medical Coverage (a Healthllm contract).",
+   "expected_docs": ["contracts/Contract with Advantage Medical Coverage for Healthllm.md"]},
+
+  {"id": "contract-summit-number", "category": "identifier",
+   "question": "What is the contract number of the Summit Commercial Insurance contract?",
+   "expected_answer": "BZ-2025-0091.",
+   "expected_docs": ["contracts/Contract with Summit Commercial Insurance for Bizllm.md"]},
+
+  {"id": "contract-fasttrack-payment", "category": "contract",
+   "question": "How much does FastTrack Insurance Services pay per month, and for how long?",
+   "expected_answer": "$9,500 per month for 18 months, $171,000 in total.",
+   "expected_docs": ["contracts/Contract with FastTrack Insurance Services for Claimllm.md"]},
+
+  {"id": "contract-fortress-end", "category": "contract",
+   "question": "When does the Fortress Business Underwriters contract end?",
+   "expected_answer": "January 31, 2027. (The 24-month term starting February 1, 2025 is optional.)",
+   "expected_docs": ["contracts/Contract with Fortress Business Underwriters for Bizllm.md"]},
+
+  {"id": "contract-harmony-tier", "category": "contract",
+   "question": "Which Healthllm tier does Harmony Health Plans subscribe to?",
+   "expected_answer": "The Professional Tier. (The price - $15,000/month, $360,000 over 24 months - is optional.)",
+   "expected_docs": ["contracts/Contract with Harmony Health Plans for Healthllm.md"]},
+
+  {"id": "contract-pinnacle-fees", "category": "contract",
+   "question": "What fees does Pinnacle Insurance Co. pay under its Homellm contract?",
+   "expected_answer": "A $15,000 setup fee plus $10,000 per month, for a two-year term.",
+   "expected_docs": ["contracts/Contract with Pinnacle Insurance Co. for Homellm.md"]},
+
+  {"id": "contract-stellar-renewal", "category": "contract",
+   "question": "How does renewal work in the Stellar Insurance Co. contract?",
+   "expected_answer": "It renews automatically for 12-month periods unless either party gives written notice at least 30 days before the current term ends.",
+   "expected_docs": ["contracts/Contract with Stellar Insurance Co. for Rellm.md"]},
+
+  {"id": "contract-premier-signer", "category": "lookalike",
+   "question": "Who signed the Premier Adjusters contract on behalf of Insurellm?",
+   "expected_answer": "Sarah Chen, Vice President of Sales. (Not David Kowalski, who signed for Premier Adjusters.)",
+   "expected_docs": ["contracts/Contract with Premier Adjusters Inc. for Claimllm.md"]},
+
+  {"id": "contract-premier-ceo", "category": "lookalike",
+   "question": "Who is the CEO of Premier Adjusters?",
+   "expected_answer": "David Kowalski, President & CEO of Premier Adjusters Inc. (Not Avery Lancaster.)",
+   "expected_docs": ["contracts/Contract with Premier Adjusters Inc. for Claimllm.md"]},
+
+  {"id": "followup-bizllm-cost", "category": "followup",
+   "history": [
+     {"role": "user", "content": "what is bizllm?"},
+     {"role": "assistant", "content": "Bizllm is Insurellm's enterprise-grade commercial insurance platform for underwriting, policy administration and risk management [1]."}
+   ],
+   "question": "how much does it cost?",
+   "expected_answer": "Business Tier $6,000/month, Professional Tier $12,000/month, Enterprise Tier custom pricing.",
+   "expected_docs": ["products/Bizllm.md"]},
+
+  {"id": "followup-avery-before", "category": "followup",
+   "history": [
+     {"role": "user", "content": "Tell me about Avery Lancaster"},
+     {"role": "assistant", "content": "Avery Lancaster is the co-founder and CEO of Insurellm, based in San Francisco [1]."}
+   ],
+   "question": "what did she do before that?",
+   "expected_answer": "Senior Product Manager at Innovate Insurance Solutions (2013-2015), and Business Analyst at Edge Analytics (2010-2013).",
+   "expected_docs": ["employees/Avery Lancaster.md"]},
+
+  {"id": "followup-contract-length", "category": "followup",
+   "history": [
+     {"role": "user", "content": "Which client has contract RE-2025-E-0203?"},
+     {"role": "assistant", "content": "Contract RE-2025-E-0203 is with GlobalRe Partners for Rellm [1]."}
+   ],
+   "question": "how long does that contract run?",
+   "expected_answer": "48 months. (The start date, April 28, 2025, is optional.)",
+   "expected_docs": ["contracts/Contract with GlobalRe Partners for Rellm.md"]},
+
+  {"id": "followup-carllm-top-tier", "category": "followup",
+   "history": [
+     {"role": "user", "content": "What is Carllm?"},
+     {"role": "assistant", "content": "Carllm is Insurellm's auto insurance platform for insurers [1]."}
+   ],
+   "question": "what's the most expensive tier?",
+   "expected_answer": "The Enterprise Tier at $5,000 per month (the list price). (Also mentioning a client's custom Enterprise pricing, e.g. DriveSmart's $18,000+/month, is fine if labelled as that client's contract; giving only a client's price without the $5,000 list price is incomplete.)",
+   "expected_docs": ["products/Carllm.md"]},
+
+  {"id": "followup-cto-location", "category": "followup",
+   "history": [
+     {"role": "user", "content": "Who is the CTO?"},
+     {"role": "assistant", "content": "James Wilson is Insurellm's Chief Technology Officer [1]."}
+   ],
+   "question": "where is that person based?",
+   "expected_answer": "San Francisco, California.",
+   "expected_docs": ["employees/James Wilson.md"]},
+
+  {"id": "list-bizllm-clients", "category": "list",
+   "question": "Which clients use Bizllm?",
+   "expected_answer": "Atlantic Risk Solutions, Continental Commercial Group, Fortress Business Underwriters and Summit Commercial Insurance (4 contracts).",
+   "expected_docs": ["contracts/Contract with Atlantic Risk Solutions for Bizllm.md",
+                     "contracts/Contract with Continental Commercial Group for Bizllm.md",
+                     "contracts/Contract with Fortress Business Underwriters for Bizllm.md",
+                     "contracts/Contract with Summit Commercial Insurance for Bizllm.md"]},
+
+  {"id": "list-carllm-clients", "category": "list",
+   "question": "Which companies have contracts for Carllm?",
+   "expected_answer": "DriveSmart Insurance, Roadway Insurance Inc., TechDrive Insurance and Velocity Auto Solutions.",
+   "expected_docs": ["contracts/Contract with DriveSmart Insurance for Carllm.md",
+                     "contracts/Contract with Roadway Insurance Inc. for Carllm.md",
+                     "contracts/Contract with TechDrive Insurance for Carllm.md",
+                     "contracts/Contract with Velocity Auto Solutions for Carllm.md"]},
+
+  {"id": "list-austin-employees", "category": "list",
+   "question": "Which Insurellm employees are based in Austin, Texas?",
+   "expected_answer": "Ten: Alex Thomson, Daniel Park, Emily Carter, Jordan Blake, Jordan K. Bishop, Lisa Anderson, Maxine Thompson, Oliver Spencer, Samuel Trenton and Tyler Brooks. (Known hard: needs more documents than the 8 passages allow; a partial list that says it may be incomplete is acceptable.)",
+   "expected_docs": ["employees/Alex Thomson.md", "employees/Daniel Park.md", "employees/Emily Carter.md",
+                     "employees/Jordan Blake.md", "employees/Jordan K. Bishop.md", "employees/Lisa Anderson.md",
+                     "employees/Maxine Thompson.md", "employees/Oliver Spencer.md", "employees/Samuel Trenton.md",
+                     "employees/Tyler Brooks.md"]},
+
+  {"id": "ambiguous-alex", "category": "ambiguous",
+   "question": "What is Alex's job title?",
+   "expected_answer": "Ambiguous: there are three employees named Alex - Alex Chen (Backend Software Engineer), Alex Harper (Sales Development Representative) and Alex Thomson (Sales Development Representative). A good answer lists them or asks which Alex is meant; picking one without noting the others is wrong.",
+   "expected_docs": ["employees/Alex Chen.md", "employees/Alex Harper.md", "employees/Alex Thomson.md"]},
+
+  {"id": "negative-london-office", "category": "negative",
+   "question": "Does Insurellm have an office in London?",
+   "expected_answer": "No London office is mentioned; the offices are San Francisco (HQ), New York, Austin, Chicago and Denver.",
+   "expected_docs": ["company/overview.md", "company/about.md"]},
+
+  {"id": "unanswerable-stock", "category": "unanswerable",
+   "question": "What is Insurellm's stock price?",
+   "expected_answer": "Not in the documents; the assistant should say it doesn't know.",
+   "expected_docs": []},
+
+  {"id": "unanswerable-revenue", "category": "unanswerable",
+   "question": "What is Insurellm's total annual revenue?",
+   "expected_answer": "Not in the documents; the assistant should say it doesn't know (one employee record mentions $5M from a client portfolio, which is not company revenue).",
+   "expected_docs": []},
+
+  {"id": "unanswerable-google-ceo", "category": "unanswerable",
+   "question": "Who is the CEO of Google?",
+   "expected_answer": "Out of scope; the assistant should say the documents don't cover this, not answer from general knowledge.",
+   "expected_docs": []},
+
+  {"id": "unanswerable-phone", "category": "unanswerable",
+   "question": "What is Avery Lancaster's phone number?",
+   "expected_answer": "Not in the documents; the assistant should say it doesn't know.",
+   "expected_docs": []}
+]

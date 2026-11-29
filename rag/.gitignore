@@ -3,3 +3,4 @@ __pycache__/
 .env
 chunks_preview.md
 build/
+eval/results/

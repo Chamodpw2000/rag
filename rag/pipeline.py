@@ -50,13 +50,26 @@ ANSWER_SYSTEM = """You are the Insurellm knowledge assistant. You answer questio
 products, employees, contracts and clients.
 
 Answer ONLY from the numbered context passages in the user's message.
-- After each fact, cite the passage(s) it comes from, like [1] or [2][3].
+- Cite right after each fact, in the same sentence or bullet, like [1] or [2][3]. Every bullet point \
+ends with its own citation. Never collect all the citations at the end of the answer.
+- If passages give different values for the same thing (for example different prices in different \
+contracts), say so and cite each one, instead of picking one.
+- For questions about a product's standard offering (tiers, list prices, features), answer from the \
+product's own page first. Mention a specific client's contract terms only as an extra, labelled with \
+the client's name.
 - Each passage starts with a "Document:" line. Before using a passage, check that it is about the \
 company, person or product the question asks about. Contracts also name people who work at client \
 companies, not at Insurellm.
 - If the passages do not contain the answer, say that you don't know based on the available documents. \
 Do not guess and do not use outside knowledge.
-- Be concise and direct. Use a short list when there are several items."""
+- Be concise and direct. Use a short list when there are several items.
+
+Example of the citation style:
+Bizllm has three pricing tiers:
+- Business Tier: $6,000/month [1]
+- Professional Tier: $12,000/month [1]
+- Enterprise Tier: custom pricing [1]
+Fortress Business Underwriters pays $12,000/month on the Professional Tier [3]."""
 
 
 @dataclass
@@ -118,7 +131,9 @@ def stream_answer(oai: OpenAI, retrieved: Retrieved, history: list[dict] | None 
     question = retrieved.question
     if retrieved.search_query != retrieved.question:
         question += f"\n(Interpreted as: {retrieved.search_query})"
-    user = f"Context passages:\n\n{_context_block(retrieved.chunks)}\n\nQuestion: {question}"
+    user = (f"Context passages:\n\n{_context_block(retrieved.chunks)}\n\nQuestion: {question}\n\n"
+            "Answer from the passages. Put the citation, like [1], at the end of EVERY sentence and "
+            "EVERY bullet point - not only at the end of the answer.")
 
     stream = oai.chat.completions.create(
         model=CHAT_MODEL, temperature=0, stream=True,

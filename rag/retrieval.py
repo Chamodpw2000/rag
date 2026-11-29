@@ -31,6 +31,7 @@ KW_K = 20      # candidates from keyword search
 RRF_K = 60     # RRF damping constant (standard value)
 TOP_N = 25     # candidates passed on to the reranker
 RERANK_TOP = 8  # chunks kept after reranking (given to the answer model)
+MAX_PER_DOC = 2  # at most this many of those chunks from the same document (room for list answers)
 RERANK_MODEL_ARN = os.environ.get(
     "RERANK_MODEL_ARN", "arn:aws:bedrock:us-east-1::foundation-model/cohere.rerank-v3-5:0")
 
@@ -94,12 +95,28 @@ def hybrid_search(db: Db, oai: OpenAI, question: str, top_n: int = TOP_N) -> lis
     return [Candidate(*row[:10], rrf_score=float(row[10]), rrf_pos=i) for i, row in enumerate(rows, 1)]
 
 
-def rerank(client, question: str, candidates: list[Candidate],
-           top_n: int = RERANK_TOP) -> tuple[list[Candidate], bool]:
+def _limit_per_doc(ranked: list[Candidate], top_n: int, max_per_doc: int) -> list[Candidate]:
+    """Best-first, but skip a chunk once its document already has max_per_doc chunks."""
+    kept: list[Candidate] = []
+    per_doc: dict[str, int] = {}
+    for c in ranked:
+        if per_doc.get(c.doc_path, 0) >= max_per_doc:
+            continue
+        kept.append(c)
+        per_doc[c.doc_path] = per_doc.get(c.doc_path, 0) + 1
+        if len(kept) == top_n:
+            break
+    return kept
+
+
+def rerank(client, question: str, candidates: list[Candidate], top_n: int = RERANK_TOP,
+           max_per_doc: int = MAX_PER_DOC) -> tuple[list[Candidate], bool]:
     """Re-order candidates with Cohere Rerank 3.5 on Bedrock and keep the best top_n.
 
     `client` is a boto3 "bedrock-agent-runtime" client. The model reads the question together
     with each chunk and scores how well the chunk answers it (rerank_score, 0..1).
+    All candidates are scored (same price: billing is per query, up to 100 documents), then at
+    most max_per_doc chunks per document are kept, so one long document can't fill every slot.
     If Bedrock fails for any reason, the RRF order is used instead, so search keeps working.
     Returns (chunks, reranked) where reranked=False means the fallback was used.
     """
@@ -114,13 +131,13 @@ def rerank(client, question: str, candidates: list[Candidate],
             rerankingConfiguration={
                 "type": "BEDROCK_RERANKING_MODEL",
                 "bedrockRerankingConfiguration": {
-                    "numberOfResults": min(top_n, len(candidates)),
+                    "numberOfResults": len(candidates),
                     "modelConfiguration": {"modelArn": RERANK_MODEL_ARN},
                 },
             },
         )
-        return [replace(candidates[r["index"]], rerank_score=r["relevanceScore"])
-                for r in resp["results"]], True
+        ranked = [replace(candidates[r["index"]], rerank_score=r["relevanceScore"]) for r in resp["results"]]
+        return _limit_per_doc(ranked, top_n, max_per_doc), True
     except Exception as e:  # noqa: BLE001 - any failure falls back to RRF order
         log.warning("rerank failed, using RRF order: %s", e)
-        return candidates[:top_n], False
+        return _limit_per_doc(candidates, top_n, max_per_doc), False
