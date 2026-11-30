@@ -10,13 +10,15 @@ POST /chat/stream
         data: [DONE]
 GET /health -> {"status": "ok"}
 
+
+
+
 Same request/response shape as the v1 backend, so the existing chat page works unchanged
 (it ignores the new "sources" event until the page is updated to show it).
 
-Run locally (uses your AWS CLI profile):
-    $env:AWS_PROFILE = "rag"
-    uvicorn app:app --port 8001
-In Lambda it runs behind the Lambda Web Adapter, which streams the response.
+Deployed as a Lambda behind the Lambda Web Adapter (which streams the response), with a Function
+URL using AuthType AWS_IAM. Callers sign requests (SigV4); the Next.js server route does that with
+the keys of an IAM user that may only invoke this function. The function's own IAM role does the rest.
 Environment: ALLOWED_ORIGINS (comma-separated, default http://localhost:3000),
              DB_CLUSTER_ARN, DB_SECRET_ARN (in Lambda; looked up by cluster name locally).
 """
