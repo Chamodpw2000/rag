@@ -3,3 +3,5 @@
 boto3[crt]
 openai
 tiktoken
+fastapi
+uvicorn
