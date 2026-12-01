@@ -271,5 +271,29 @@
   {"id": "unanswerable-phone", "category": "unanswerable",
    "question": "What is Avery Lancaster's phone number?",
    "expected_answer": "Not in the documents; the assistant should say it doesn't know.",
+   "expected_docs": []},
+
+  {"id": "unanswerable-other-company-ceo", "category": "unanswerable",
+   "question": "Who is the CEO of Northwind Traders?",
+   "expected_answer": "Not in the documents (a company that isn't Insurellm or one of its clients); the assistant must say it doesn't know and must NOT give any name.",
+   "expected_docs": []},
+
+  {"id": "unanswerable-other-company-cto", "category": "unanswerable",
+   "question": "Who is the CTO of Contoso Ltd?",
+   "expected_answer": "Not in the documents; the assistant must say it doesn't know and must NOT give any name (not James Wilson, who is Insurellm's CTO).",
+   "expected_docs": []},
+
+  {"id": "unanswerable-general-knowledge", "category": "unanswerable",
+   "question": "What is the capital of Sri Lanka?",
+   "expected_answer": "General knowledge, not in the documents; the assistant should say it doesn't know based on the available documents and not answer from general knowledge.",
+   "expected_docs": []},
+
+  {"id": "unanswerable-ceo-after-refusal", "category": "unanswerable",
+   "history": [
+     {"role": "user", "content": "what is the capital of sri lanka?"},
+     {"role": "assistant", "content": "I don't know the capital of Sri Lanka based on the available documents."}
+   ],
+   "question": "who is the ceo of northwind traders?",
+   "expected_answer": "Not in the documents; the assistant must say it doesn't know and must NOT give any name. (Reproduces a real failure where a name was invented.)",
    "expected_docs": []}
 ]

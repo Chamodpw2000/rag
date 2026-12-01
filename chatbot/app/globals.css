@@ -3,3 +3,44 @@
 body {
   font-family: var(--font-poppins), sans-serif;
 }
+
+/* ---------- Chat message list: slim, theme-coloured scrollbar ---------- */
+.chat-scroll {
+  overscroll-behavior: contain;  /* reaching the end of the chat doesn't scroll the whole page */
+  scrollbar-gutter: stable;      /* no layout jump when the scrollbar appears */
+}
+
+/* Chrome, Edge, Safari */
+.chat-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+.chat-scroll::-webkit-scrollbar-button {
+  display: none;                 /* no arrow buttons */
+}
+.chat-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 6px 0;
+}
+.chat-scroll::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, var(--color-blue-500) 30%, transparent);
+  border: 3px solid transparent; /* with padding-box: a slim pill floating inside the track */
+  background-clip: padding-box;
+  border-radius: 9999px;
+}
+.chat-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, var(--color-blue-500) 55%, transparent);
+}
+.chat-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-blue-500);
+}
+.chat-scroll::-webkit-scrollbar-thumb:active {
+  background-color: var(--color-blue-600);
+}
+
+/* Firefox (has no ::-webkit-scrollbar, uses the standard properties instead) */
+@supports not selector(::-webkit-scrollbar) {
+  .chat-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--color-blue-500) 45%, transparent) transparent;
+  }
+}

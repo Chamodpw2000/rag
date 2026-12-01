@@ -9,8 +9,8 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "RAG Chatbot",
-  description: "Chatbot for Insurellm",
+  title: "Insurellm Assistant",
+  description: "Answers about Insurellm's products, employees and contracts, with sources.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

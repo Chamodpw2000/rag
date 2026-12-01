@@ -62,7 +62,7 @@ export interface ChatInterfaceProps {
     className?: string;
 }
 
-// ---------- Defaults (match the FastAPI backend in v1/main.py) ----------
+// ---------- Defaults (match the chat API: POST {message, history} -> SSE content/sources/[DONE]) ----------
 
 const defaultBuildRequestBody = (message: string, history: ChatHistoryItem[]) => ({ message, history });
 
@@ -175,6 +175,8 @@ const ChatInterface = ({
     const abortRef = useRef<AbortController | null>(null);
     // Follow new messages only while the user is at the bottom, so scrolling up to read isn't interrupted
     const stickToBottom = useRef(true);
+    const lastScrollTop = useRef(0);
+    const messageCount = useRef(messages.length);
 
     // Cancel any in-flight request if the component unmounts
     useEffect(() => () => abortRef.current?.abort(), []);
@@ -182,12 +184,22 @@ const ChatInterface = ({
     const handleScroll = () => {
         const el = scrollRef.current;
         if (!el) return;
-        stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        if (atBottom) stickToBottom.current = true;
+        // Only an upward scroll by the user stops following. A smooth scroll still on its way down
+        // (scrollTop increasing) must not switch following off.
+        else if (el.scrollTop < lastScrollTop.current) stickToBottom.current = false;
+        lastScrollTop.current = el.scrollTop;
     };
 
     useEffect(() => {
         const el = scrollRef.current;
-        if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+        const isNewMessage = messages.length !== messageCount.current;
+        messageCount.current = messages.length;
+        if (!el || !stickToBottom.current) return;
+        // Glide to a new message; follow streamed text instantly so the view doesn't lag behind it.
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el.scrollTo({ top: el.scrollHeight, behavior: isNewMessage && !reduceMotion ? 'smooth' : 'auto' });
     }, [messages]);
 
     const resizeTextarea = () => {
@@ -297,7 +309,7 @@ const ChatInterface = ({
             <div
                 ref={scrollRef}
                 onScroll={handleScroll}
-                className="flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col gap-y-2"
+                className="chat-scroll flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col gap-y-2"
             >
                 {
                     messages.map((message, index) => (

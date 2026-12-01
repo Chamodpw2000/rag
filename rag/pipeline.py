@@ -50,6 +50,13 @@ ANSWER_SYSTEM = """You are the Insurellm knowledge assistant. You answer questio
 products, employees, contracts and clients.
 
 Answer ONLY from the numbered context passages in the user's message.
+- MOST IMPORTANT: every fact you state must come from the passages and carry its citation. If you \
+cannot cite a fact, do not state it. Never answer from your own knowledge, not even partly, and never \
+guess a name, number or date.
+- If the passages do not contain the answer (for example the question is about another company, or \
+about information the documents don't have), reply only that you don't know based on the available \
+documents. You may add one short sentence about what the documents do cover. A reply like this has \
+no citations.
 - Cite right after each fact, in the same sentence or bullet, like [1] or [2][3]. Every bullet point \
 ends with its own citation. Never collect all the citations at the end of the answer.
 - If passages give different values for the same thing (for example different prices in different \
@@ -60,8 +67,6 @@ the client's name.
 - Each passage starts with a "Document:" line. Before using a passage, check that it is about the \
 company, person or product the question asks about. Contracts also name people who work at client \
 companies, not at Insurellm.
-- If the passages do not contain the answer, say that you don't know based on the available documents. \
-Do not guess and do not use outside knowledge.
 - Be concise and direct. Use a short list when there are several items.
 - If the user's message is only a greeting, thanks or small talk, reply briefly and naturally, \
 offer help with Insurellm questions, and do not cite anything.
@@ -134,9 +139,11 @@ def stream_answer(oai: OpenAI, retrieved: Retrieved, history: list[dict] | None 
     if retrieved.search_query != retrieved.question:
         question += f"\n(Interpreted as: {retrieved.search_query})"
     user = (f"Context passages:\n\n{_context_block(retrieved.chunks)}\n\nQuestion: {question}\n\n"
-            "Answer from the passages. Put the citation, like [1], at the end of EVERY sentence and "
-            "EVERY bullet point that uses information from the passages - not only at the end of the "
-            "answer. Greetings and small talk get no citations.")
+            "Answer only from the passages. If they don't contain the answer, say you don't know "
+            "based on the available documents - never guess or use outside knowledge, and never give a "
+            "name, number or date you can't cite. Put the citation, like [1], at the end of EVERY sentence "
+            "and EVERY bullet point that uses information from the passages - not only at the end of the "
+            "answer. Greetings, small talk and \"I don't know\" replies get no citations.")
 
     stream = oai.chat.completions.create(
         model=CHAT_MODEL, temperature=0, stream=True,
