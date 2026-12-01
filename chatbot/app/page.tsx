@@ -14,6 +14,7 @@ export default function Home() {
       <div>Select the Version</div>
 
       <Button text="Version 1" route="/v1" />
+      <Button text="Version 2" route="/v2" />
 
 
     </div>

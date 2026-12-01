@@ -1,5 +1,7 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react'
+import Markdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 const MAX_TEXTAREA_HEIGHT = 200; // px — scrolls after this
 
@@ -10,11 +12,22 @@ export interface ChatHistoryItem {
     content: string;
 }
 
+/** A passage the answer was based on. Citations like [1] in the reply refer to `n`. */
+export interface ChatSource {
+    n: number;
+    title: string;
+    heading: string;
+    doc_path?: string;
+    score?: number | null;
+    snippet?: string;   // the passage text, shown when the source is expanded
+}
+
 /** One parsed server-sent event from a streaming backend. */
 export interface StreamEvent {
-    content?: string; // text to append to the reply
-    error?: string;   // error reported by the server mid-stream
-    done?: boolean;   // the reply is complete
+    content?: string;        // text to append to the reply
+    sources?: ChatSource[];  // passages behind the reply (sent once, after the text)
+    error?: string;          // error reported by the server mid-stream
+    done?: boolean;          // the reply is complete
 }
 
 export interface ChatInterfaceProps {
@@ -39,6 +52,9 @@ export interface ChatInterfaceProps {
     parseResponse?: (data: unknown) => string;
     /** "stream" mode: turn one SSE `data:` payload into an event. Default: `[DONE]` ends, otherwise JSON { content?, error? }. */
     parseStreamEvent?: (data: string) => StreamEvent;
+
+    /** Show [n] citations as markers and list the cited sources under each reply. Default true. */
+    showSources?: boolean;
 
     /** Called with any request/stream error (after the bubble is marked as failed). */
     onError?: (error: unknown) => void;
@@ -67,12 +83,71 @@ interface Message {
     text: string;
     sender: 'user' | 'bot';
     error?: boolean;
+    sources?: ChatSource[];
 }
 
 const bubbleStyle = (message: Message) => {
     if (message.sender === 'user') return 'self-end bg-green-500 rounded-br-sm';
     if (message.error) return 'self-start bg-red-500 rounded-bl-sm';
     return 'self-start bg-blue-500 rounded-bl-sm';
+};
+
+// Markdown styling for replies and source passages (no Tailwind typography plugin needed).
+// react-markdown does not render raw HTML, so document text can't inject markup into the page.
+const markdownComponents: Components = {
+    p: ({ children }) => <p className="my-1">{children}</p>,
+    ul: ({ children }) => <ul className="list-disc pl-5 my-1">{children}</ul>,
+    ol: ({ children }) => <ol className="list-decimal pl-5 my-1">{children}</ol>,
+    li: ({ children }) => <li className="my-0.5">{children}</li>,
+    h1: ({ children }) => <p className="font-semibold mt-2 mb-1">{children}</p>,
+    h2: ({ children }) => <p className="font-semibold mt-2 mb-1">{children}</p>,
+    h3: ({ children }) => <p className="font-semibold mt-2 mb-1">{children}</p>,
+    h4: ({ children }) => <p className="font-semibold mt-2 mb-1">{children}</p>,
+    strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+    code: ({ children }) => <code className="px-1 rounded bg-black/20 text-[0.9em]">{children}</code>,
+    table: ({ children }) => <table className="my-1 border-collapse text-sm">{children}</table>,
+    th: ({ children }) => <th className="border border-blue-300 px-2 py-0.5 text-left">{children}</th>,
+    td: ({ children }) => <td className="border border-blue-300 px-2 py-0.5">{children}</td>,
+    // Citations are turned into "#cite-n" links (see renderReply) and shown as small markers.
+    a: ({ href, children }) =>
+        href?.startsWith('#cite-')
+            ? <sup className="ml-0.5 text-[0.7em] font-semibold text-blue-100">[{children}]</sup>
+            : <a href={href} target="_blank" rel="noopener noreferrer" className="underline">{children}</a>,
+};
+
+/** Bot reply as markdown; [n] citations become markers when sources are shown. */
+const renderReply = (text: string, citations: boolean) => (
+    <div className="whitespace-normal">
+        <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+            {citations ? text.replace(/\[(\d+)\]/g, '[$1](#cite-$1)') : text}
+        </Markdown>
+    </div>
+);
+
+/** The sources a reply actually cites, in citation-number order (none for "I don't know" replies). */
+const SourceList = ({ text, sources }: { text: string; sources: ChatSource[] }) => {
+    const cited = new Set([...text.matchAll(/\[(\d+)\]/g)].map(m => Number(m[1])));
+    const shown = sources.filter(s => cited.has(s.n)).sort((a, b) => a.n - b.n);
+    if (shown.length === 0) return null;
+    return (
+        <div className="mt-2 pt-2 border-t border-blue-300/60 whitespace-normal text-sm">
+            <div className="font-semibold text-blue-100 mb-1">Sources</div>
+            {shown.map(s => (
+                <details key={s.n} className="mb-1">
+                    <summary className="cursor-pointer">
+                        <span className="font-semibold">[{s.n}]</span> {s.title} <span className="text-blue-100">› {s.heading}</span>
+                    </summary>
+                    {s.snippet && (
+                        <div className="mt-1 p-2 rounded bg-blue-600 text-xs">
+                            <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                                {`${s.snippet}…`}
+                            </Markdown>
+                        </div>
+                    )}
+                </details>
+            ))}
+        </div>
+    );
 };
 
 const ChatInterface = ({
@@ -86,6 +161,7 @@ const ChatInterface = ({
     buildRequestBody = defaultBuildRequestBody,
     parseResponse = defaultParseResponse,
     parseStreamEvent = defaultParseStreamEvent,
+    showSources = true,
     onError,
     className = '',
 }: ChatInterfaceProps) => {
@@ -155,6 +231,10 @@ const ChatInterface = ({
                     const content = parsed.content;
                     updateLastMessage(m => ({ ...m, text: m.text + content }));
                 }
+                if (parsed.sources) {
+                    const sources = parsed.sources;
+                    updateLastMessage(m => ({ ...m, sources }));
+                }
                 if (parsed.done) {
                     await reader.cancel();
                     return;
@@ -222,7 +302,10 @@ const ChatInterface = ({
                 {
                     messages.map((message, index) => (
                         <div key={index} className={`${bubbleStyle(message)} max-w-[80%] text-white px-3 py-2 rounded-2xl shadow-sm whitespace-pre-wrap wrap-break-word`}>
-                            {message.text || (isLoading && index === messages.length - 1 ? <span className="animate-pulse">Thinking…</span> : null)}
+                            {message.text
+                                ? (message.sender === 'bot' ? renderReply(message.text, showSources) : message.text)
+                                : (isLoading && index === messages.length - 1 ? <span className="animate-pulse">Thinking…</span> : null)}
+                            {showSources && message.sources && <SourceList text={message.text} sources={message.sources} />}
                         </div>
                     ))
                 }

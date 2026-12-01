@@ -1,18 +1,21 @@
 # Builds build\ingest-lambda.zip for the ingest Lambda (Python 3.13, arm64).
-# Run from the rag folder with the venv active:   .\build_lambda.ps1
+# Run from the rag folder:   .\build_lambda.ps1   (uses rag\.venv, whichever venv is active)
 $ErrorActionPreference = "Stop"
 
 $root  = $PSScriptRoot
-$build = Join-Path $root "build"
+$py    = Join-Path $root ".venv\Scripts\python.exe"
+if (-not (Test-Path $py)) { throw "rag venv not found at $py - create it first (py -3.13 -m venv .venv)" }
+$build = Join-Path $root "build\ingest"
 $pkg   = Join-Path $build "package"
-$zip   = Join-Path $build "ingest-lambda.zip"
+$zip   = Join-Path $root "build\ingest-lambda.zip"
 
 if (Test-Path $build) { Remove-Item -Recurse -Force $build }
+if (Test-Path $zip) { Remove-Item -Force $zip }
 New-Item -ItemType Directory -Force $pkg | Out-Null
 
 Write-Host "1/4 Installing Linux arm64 packages for Python 3.13 ..."
 # boto3/botocore are already part of the Lambda runtime, so only these two (and their deps) are bundled.
-python -m pip install --quiet --target $pkg `
+& $py -m pip install --quiet --target $pkg `
     --platform manylinux2014_aarch64 --platform manylinux_2_28_aarch64 `
     --implementation cp --python-version 3.13 --only-binary=:all: `
     --index-url https://pypi.org/simple `
@@ -24,13 +27,13 @@ Copy-Item (Join-Path $root "ingest_core.py"), (Join-Path $root "lambda_ingest.py
 
 Write-Host "3/4 Bundling the tokenizer file (so Lambda never downloads it) ..."
 $env:TIKTOKEN_CACHE_DIR = Join-Path $pkg "tiktoken_cache"
-python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+& $py -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
 Remove-Item Env:\TIKTOKEN_CACHE_DIR
 if ($LASTEXITCODE -ne 0) { throw "tokenizer download failed" }
 
 Write-Host "4/4 Zipping ..."
 Get-ChildItem $pkg -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
-python -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2])" ($zip -replace '\.zip$', '') $pkg
+& $py -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2])" ($zip -replace '\.zip$', '') $pkg
 if ($LASTEXITCODE -ne 0) { throw "zip failed" }
 
 $sizeMb = [math]::Round((Get-Item $zip).Length / 1MB, 1)

@@ -63,6 +63,8 @@ companies, not at Insurellm.
 - If the passages do not contain the answer, say that you don't know based on the available documents. \
 Do not guess and do not use outside knowledge.
 - Be concise and direct. Use a short list when there are several items.
+- If the user's message is only a greeting, thanks or small talk, reply briefly and naturally, \
+offer help with Insurellm questions, and do not cite anything.
 
 Example of the citation style:
 Bizllm has three pricing tiers:
@@ -133,7 +135,8 @@ def stream_answer(oai: OpenAI, retrieved: Retrieved, history: list[dict] | None 
         question += f"\n(Interpreted as: {retrieved.search_query})"
     user = (f"Context passages:\n\n{_context_block(retrieved.chunks)}\n\nQuestion: {question}\n\n"
             "Answer from the passages. Put the citation, like [1], at the end of EVERY sentence and "
-            "EVERY bullet point - not only at the end of the answer.")
+            "EVERY bullet point that uses information from the passages - not only at the end of the "
+            "answer. Greetings and small talk get no citations.")
 
     stream = oai.chat.completions.create(
         model=CHAT_MODEL, temperature=0, stream=True,
