@@ -1,0 +1,92 @@
+# Keeps s3://<KB_BUCKET>/knowledge-base/ in step with the repo's knowledge-base/ folder.
+# The bucket's existing S3 trigger then runs the insurellm-rag-ingest Lambda for each uploaded or
+# deleted .md file, so the chatbot's database updates by itself.
+#
+# Push to main: uploads only the .md files the push added or changed, deletes the ones it removed.
+# Run manually (Actions tab > Run workflow): mirrors the whole folder (aws s3 sync --delete), to repair drift.
+#
+# AWS sign-in: GitHub OIDC -> role insurellm-rag-kb-deploy (repo variable AWS_ROLE_ARN). The role trusts
+# only this repo's main branch and may only list/upload/delete under knowledge-base/ in the bucket.
+name: Sync knowledge base to S3
+
+on:
+  push:
+    branches: [main]
+    paths: ['knowledge-base/**']
+  workflow_dispatch: # "Run workflow" button = full sync
+
+permissions:
+  id-token: write # lets the job request the GitHub OIDC token that AWS exchanges for the role
+  contents: read  # checkout only
+
+# One sync at a time, in push order: a later push never races an earlier one.
+concurrency:
+  group: kb-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BUCKET: ${{ vars.KB_BUCKET }}
+      BEFORE: ${{ github.event.before }}     # last commit main pointed at before this push
+      AFTER: ${{ github.sha }}               # commit being synced
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # full history, so the previous commit is there to diff against
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: kb-sync-${{ github.run_id }}
+          aws-region: us-east-1
+
+      - name: Sync knowledge-base/ to S3
+        run: |
+          if [ -z "$BUCKET" ]; then
+            echo "::error::Repository variable KB_BUCKET is not set"
+            exit 1
+          fi
+          echo "## Knowledge base sync" >> "$GITHUB_STEP_SUMMARY"
+
+          # Full sync on a manual run, or when there is no usable previous commit to compare with:
+          # the first push of the branch (BEFORE is all zeros) or a force-push (BEFORE is no longer
+          # in the history).
+          if [ "$GITHUB_EVENT_NAME" != "push" ] \
+             || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "Mode: **full sync** (\`aws s3 sync --delete\`)" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            aws s3 sync knowledge-base/ "s3://$BUCKET/knowledge-base/" \
+              --delete --exclude '*' --include '*.md' --no-progress | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "Mode: **changed files** (\`${BEFORE:0:7}..${AFTER:0:7}\`)" >> "$GITHUB_STEP_SUMMARY"
+          uploaded=0
+          deleted=0
+          # -z: NUL-separated output, safe for names with spaces ("Contract with ... .md").
+          # --no-renames: a rename shows as delete old + add new, which is what S3 needs.
+          # Output is pairs: status, path. A = added, M = modified, T = type changed, D = deleted.
+          while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+            case "$status" in
+              A|M|T)
+                aws s3 cp "$path" "s3://$BUCKET/$path" --no-progress
+                echo "- uploaded \`$path\`" >> "$GITHUB_STEP_SUMMARY"
+                uploaded=$((uploaded + 1))
+                ;;
+              D)
+                aws s3 rm "s3://$BUCKET/$path"
+                echo "- deleted \`$path\`" >> "$GITHUB_STEP_SUMMARY"
+                deleted=$((deleted + 1))
+                ;;
+            esac
+          done < <(git diff --name-status --no-renames -z "$BEFORE" "$AFTER" -- 'knowledge-base/*.md')
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**$uploaded uploaded, $deleted deleted.** The S3 trigger runs the ingest Lambda for each one." >> "$GITHUB_STEP_SUMMARY"
