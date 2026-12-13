@@ -19,8 +19,8 @@ Same request/response shape as the v1 backend, so the existing chat page works u
 Deployed as a Lambda behind the Lambda Web Adapter (which streams the response), with a Function
 URL using AuthType AWS_IAM. Callers sign requests (SigV4); the Next.js server route does that with
 the keys of an IAM user that may only invoke this function. The function's own IAM role does the rest.
-Environment: ALLOWED_ORIGINS (comma-separated, default http://localhost:3000),
-             DB_CLUSTER_ARN, DB_SECRET_ARN (in Lambda; looked up by cluster name locally).
+Environment: DB_CLUSTER_ARN, DB_SECRET_ARN (in Lambda; looked up by cluster name locally). No CORS: browsers never
+call this directly; the Function URL (AWS_IAM) rejects unsigned requests, including preflights
 """
 import json
 import logging
@@ -37,7 +37,6 @@ if os.path.isdir(os.path.join(_HERE, "tiktoken_cache")):
 
 import boto3  # noqa: E402
 from fastapi import FastAPI, HTTPException  # noqa: E402
-from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
@@ -51,12 +50,9 @@ MAX_MESSAGE_CHARS = 2000      # longer questions are rejected (422)
 MAX_HISTORY = 20              # messages; the pipeline itself only uses the last few
 SNIPPET_CHARS = 600           # passage text sent with each source, for the UI
 
-ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000").split(",")
-                   if o.strip()]
+
 
 app = FastAPI(title="Insurellm RAG Chat API")
-app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_credentials=False,
-                   allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Content-Type"])
 
 
 class HistoryItem(BaseModel):
