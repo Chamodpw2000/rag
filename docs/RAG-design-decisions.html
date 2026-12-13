@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Insurellm RAG Chatbot: Design Decisions</title>
+<!--
+  Source of docs/RAG-design-decisions.pdf. To re-render (from the repo root, PowerShell):
+    & "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless --disable-gpu `
+      --no-pdf-header-footer --virtual-time-budget=10000 `
+      --print-to-pdf="$PWD\docs\RAG-design-decisions.pdf" "file:///$PWD/docs/RAG-design-decisions.html"
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Barlow+Semi+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=block" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1c1c1c;
+    --muted: #6b665d;
+    --rule: #1c1c1c;
+    --hair: #d9d4ca;
+    --accent: #c8402a;
+    --store: #2f5f5f;
+    --ai: #b8860b;
+    --sec: #6b4e8a;
+    --out: #8a857a;
+    --paper: #f4f1ec;
+  }
+  @page {
+    size: A4;
+    margin: 20mm 18mm 20mm 18mm;
+    @bottom-left {
+      content: "INSURELLM · RAG CHATBOT · DESIGN DECISIONS";
+      font-family: "Barlow", sans-serif; font-size: 7.5pt; letter-spacing: 0.18em; color: #6b665d;
+    }
+    @bottom-right {
+      content: counter(page, decimal-leading-zero) " / " counter(pages, decimal-leading-zero);
+      font-family: "Barlow", sans-serif; font-size: 8pt; letter-spacing: 0.08em; color: #1c1c1c;
+    }
+  }
+  @page :first {
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0; color: var(--ink);
+    font-family: "Source Serif 4", Georgia, serif; font-size: 8.9pt; line-height: 1.5;
+  }
+  h1, h2, h3, .label, th, .dl-id, .dl-key, .fig, .meta, .toc { font-family: "Barlow", sans-serif; }
+  code, pre { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 0.86em; }
+  code { color: #3a3a3a; }
+  p { margin: 0.45em 0; }
+  ul { margin: 0.4em 0; padding-left: 1.3em; }
+  li { margin: 0.25em 0; }
+  li::marker { color: var(--accent); }
+  strong { font-weight: 600; }
+
+  /* ---------- Cover ---------- */
+  .cover { height: 255mm; display: flex; flex-direction: column; padding-top: 10mm; break-after: page; }
+  .eyebrow { font-family: "Barlow", sans-serif; font-size: 8pt; font-weight: 600; letter-spacing: 0.32em;
+             color: var(--accent); text-transform: uppercase; }
+  .cover h1 { font-size: 40pt; line-height: 1.02; margin: 6mm 0 5mm; font-weight: 700; letter-spacing: -0.01em; }
+  .cover .sub { font-style: italic; font-size: 14pt; color: var(--muted); line-height: 1.35; max-width: 125mm; margin: 0; }
+  .cover .bar { width: 36mm; height: 1.2mm; background: var(--accent); margin: 7mm 0; }
+  .cover .intro { max-width: 158mm; font-size: 10pt; }
+  .revision { margin-top: 5mm; max-width: 158mm; border-left: 3px solid var(--accent); padding: 2mm 0 2mm 4mm;
+              background: var(--paper); font-size: 9.2pt; }
+  .toc { margin-top: 7mm; max-width: 158mm; }
+  .toc .label { border-bottom: 1px solid var(--rule); padding-bottom: 1.5mm; }
+  .toc ol { list-style: none; padding: 0; margin: 2mm 0 0; columns: 3; column-gap: 6mm; }
+  .toc li { font-size: 9.5pt; font-weight: 500; margin: 0 0 2.2mm; break-inside: avoid; }
+  .toc li span { color: var(--accent); font-weight: 600; display: inline-block; width: 9mm; }
+  .meta { margin-top: auto; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--rule); padding-top: 3mm; }
+  .meta div { font-size: 9.5pt; font-weight: 500; }
+  .label { font-size: 7pt; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 1mm; }
+
+  /* ---------- Sections ---------- */
+  section { break-before: auto; }
+  section.newpage { break-before: page; }
+  h2 { font-size: 17pt; font-weight: 600; margin: 8mm 0 3.5mm; padding-bottom: 2.5mm; border-bottom: 1px solid var(--rule);
+       display: flex; align-items: baseline; gap: 5mm; break-after: avoid; }
+  h2 .n { color: var(--accent); font-size: 12pt; letter-spacing: 0.1em; font-weight: 600; }
+  h3 { font-size: 10.5pt; font-weight: 600; margin: 5mm 0 1.5mm; break-after: avoid; }
+  .new { display: inline-block; font-family: "Barlow", sans-serif; font-size: 6.5pt; font-weight: 700; letter-spacing: 0.16em;
+         color: #fff; background: var(--accent); padding: 0.4mm 1.4mm 0.2mm; border-radius: 1px; vertical-align: 2px; margin-left: 2mm; }
+  .upd { background: var(--store); }
+
+  /* ---------- Tables ---------- */
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  th { font-size: 6.8pt; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted);
+       text-align: left; padding: 2.2mm 3mm 2mm 0; border-bottom: 1px solid var(--rule); }
+  td { padding: 1.4mm 3mm 1.4mm 0; vertical-align: top; border-bottom: 1px solid var(--hair); }
+  tr { break-inside: avoid; }
+  tr:last-child td { border-bottom: none; }
+  td:first-child { font-family: "Barlow", sans-serif; font-weight: 500; font-size: 8.8pt; }
+  td.serif, td.serif:first-child { font-family: "Source Serif 4", Georgia, serif; font-weight: 400; }
+  td.num, th.num { text-align: right; }
+  tr.total td { font-weight: 600; border-top: 1px solid var(--rule); }
+  .ok { color: var(--store); font-weight: 600; }
+
+  pre { background: var(--paper); padding: 3.5mm 4.5mm; margin: 2mm 0 4mm; line-height: 1.5; white-space: pre-wrap; break-inside: avoid; }
+
+  /* ---------- Figures ---------- */
+  figure { margin: 3mm 0 5mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; gap: 4mm; flex-wrap: wrap; font-family: "Barlow", sans-serif; font-size: 7pt; margin: 2mm 0 1.5mm; letter-spacing: 0.04em; }
+  .legend i { display: inline-block; width: 6mm; height: 1.2mm; vertical-align: middle; margin-right: 1.8mm; }
+  figcaption { font-size: 8.4pt; font-family: "Barlow", sans-serif; color: #3a3a3a; }
+  .fig { color: var(--accent); font-weight: 600; letter-spacing: 0.16em; margin-right: 3mm; }
+
+  /* ---------- Decision log ---------- */
+  .decision { display: grid; grid-template-columns: 31mm 1fr; column-gap: 0; border-top: 1px solid var(--hair); padding: 3mm 0 2.5mm; break-inside: avoid; }
+  h2 + table, h2 + .decision { border-top: none; }
+  .dl-id { color: var(--accent); font-size: 15pt; font-weight: 600; line-height: 1.1; }
+  .dl-title { font-family: "Barlow", sans-serif; font-size: 11pt; font-weight: 600; align-self: center; }
+  .dl-key { font-size: 6.8pt; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); padding-top: 1.2mm; }
+  .decision > div:not(.dl-key):not(.dl-id):not(.dl-title) { margin: 0.6mm 0; }
+
+  .note { background: var(--paper); padding: 3mm 4.5mm; margin: 3mm 0; break-inside: avoid; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+</style>
+</head>
+<body>
+
+<!-- ======================= COVER ======================= -->
+<div class="cover">
+  <div class="eyebrow">Design decision record</div>
+  <h1>Insurellm<br>RAG Chatbot</h1>
+  <p class="sub">Architecture and design decisions for a retrieval-augmented assistant on AWS</p>
+  <div class="bar"></div>
+  <div class="intro">
+    <p>Markdown documents live in a versioned S3 bucket, published from the Git repository by a GitHub Actions workflow. When a document changes, a Lambda function splits it along its headings, adds a context header to each piece, embeds new pieces with OpenAI and stores them in Aurora PostgreSQL Serverless v2 with pgvector.</p>
+    <p>A second Lambda serves the chat API. It turns follow-up questions into standalone queries, runs vector and keyword search in one SQL query, fuses the two rankings with Reciprocal Rank Fusion, reranks the candidates with Cohere Rerank 3.5 on Bedrock, and streams a cited answer. Its Function URL accepts only IAM-signed requests: a Next.js server route signs them, so the browser never talks to AWS. Both functions run outside the VPC and reach the database through the RDS Data API, so there is no NAT Gateway and almost nothing to pay while the system is idle.</p>
+  </div>
+  <div class="revision"><strong>Revision 2, 13 December 2026.</strong> The design is built and running. This revision records how it was built: what changed from revision 1, four new decisions (D15–D18), evaluation results and an inventory of the deployed resources. See <em>Changes in this revision</em> on the next page.</div>
+  <div class="toc">
+    <span class="label">Contents</span>
+    <ol>
+      <li><span>00</span>Changes in this revision</li>
+      <li><span>01</span>Context and goals</li>
+      <li><span>02</span>Architecture overview</li>
+      <li><span>03</span>Ingestion and publishing</li>
+      <li><span>04</span>Query pipeline</li>
+      <li><span>05</span>Decision log</li>
+      <li><span>06</span>Data model</li>
+      <li><span>07</span>Security and operations</li>
+      <li><span>08</span>Cost profile</li>
+      <li><span>09</span>Evaluation</li>
+      <li><span>10</span>Open items</li>
+      <li><span>11</span>Implementation order</li>
+      <li><span>12</span>As-built inventory</li>
+    </ol>
+  </div>
+  <div class="meta">
+    <div><span class="label">Date</span>13 December 2026</div>
+    <div><span class="label">Status</span>Built and running</div>
+    <div><span class="label">Platform</span>AWS + OpenAI + GitHub</div>
+    <div><span class="label">Decisions</span>18 recorded</div>
+  </div>
+</div>
+
+<!-- ======================= 00 CHANGES ======================= -->
+<section>
+  <h2><span class="n">00</span>Changes in this revision</h2>
+  <p>Revision 1 (28 November 2026) was agreed before anything was built. Every part of it was built, and the core design held: S3 as the source of truth, the Data API instead of a VPC, hybrid search with RRF, Bedrock reranking and grounded, cited answers. These are the differences.</p>
+  <table>
+    <tr><th style="width:17%">Area</th><th style="width:31%">Revision 1</th><th>As built</th></tr>
+    <tr><td>Chat API access</td><td class="serif">Function URL called from the browser, CORS restricted to the frontend's origin</td><td class="serif">Function URL with <code>AuthType AWS_IAM</code>. A Next.js server route signs each request (SigV4) with the keys of an invoke-only IAM user. The browser never calls AWS (<strong>D15</strong>).</td></tr>
+    <tr><td>Publishing documents</td><td class="serif"><code>aws s3 sync</code> by hand</td><td class="serif">GitHub Actions on every push to <code>main</code> that touches <code>knowledge-base/</code>: uploads or deletes only the changed files. AWS sign-in through OIDC, no stored keys (<strong>D17</strong>).</td></tr>
+    <tr><td>Frontend</td><td class="serif">A reusable <code>ChatInterface</code> component with a custom <code>parseStreamEvent</code></td><td class="serif">The packaged library <code>rag-ui-cpw</code>: chat component plus a server-side signing proxy, used by the <code>chatbotv2</code> app (<strong>D16</strong>).</td></tr>
+    <tr><td>Keyword search</td><td class="serif">One <code>websearch_to_tsquery</code> ranked by <code>ts_rank_cd</code></td><td class="serif">Two groups: chunks containing <em>all</em> query words first, then chunks containing <em>any</em>. PostgreSQL ranking ignores how rare a word is, so common words were drowning out the ones that matter (<strong>D09</strong>).</td></tr>
+    <tr><td>Reranking output</td><td class="serif">Best 5 to 8 chunks, optionally above a score threshold</td><td class="serif">Best 8 chunks, at most 2 from the same document; no threshold (<strong>D10</strong>).</td></tr>
+    <tr><td>Grounding</td><td class="serif">Answer only from the chunks; otherwise say "I don't know"</td><td class="serif">Stricter rules after a hallucinated name was found: no citation means don't state it, never guess names, numbers or dates, other companies are out of scope (<strong>D11</strong>).</td></tr>
+    <tr><td>Query rewriting</td><td class="serif">Optional safety net: also search with the original message</td><td class="serif">Not needed. Retrieval uses the rewritten query only; the answer model also sees how the question was interpreted (<strong>D08</strong>).</td></tr>
+    <tr><td>Operations</td><td class="serif">Per-request logging</td><td class="serif">Plus 30-day log retention, an alarm on failed ingestion and an alarm on chat errors, both emailing through SNS (<strong>D18</strong>).</td></tr>
+    <tr><td>Size</td><td class="serif">An estimated 300 to 400 chunks</td><td class="serif">189 chunks from 76 documents.</td></tr>
+  </table>
+</section>
+
+<!-- ======================= 01 CONTEXT ======================= -->
+<section>
+  <h2><span class="n">01</span>Context and goals</h2>
+  <h3>What the system must handle</h3>
+  <table>
+    <tr><th style="width:24%">Requirement</th><th>Example</th></tr>
+    <tr><td>Paraphrased questions</td><td class="serif">"Who runs the company?" must find the CEO's record although no words match.</td></tr>
+    <tr><td>Exact identifiers</td><td class="serif">Contract numbers such as HL-2025-0124, people, products and clients must match precisely.</td></tr>
+    <tr><td>Follow-up questions</td><td class="serif">"How much does it cost?" only makes sense in the context of the conversation.</td></tr>
+    <tr><td>Precise context</td><td class="serif">Only the relevant sections reach the model, and every answer shows its sources.</td></tr>
+  </table>
+  <h3>The knowledge base</h3>
+  <table>
+    <tr><th>Folder</th><th class="num">Files</th><th class="num">Size</th><th style="width:52%; padding-left:6mm">Content</th></tr>
+    <tr><td>company</td><td class="num serif">4</td><td class="num serif">14 KB</td><td class="serif" style="padding-left:6mm">About, careers, culture, overview</td></tr>
+    <tr><td>contracts</td><td class="num serif">32</td><td class="num serif">170 KB</td><td class="serif" style="padding-left:6mm">Client contracts: terms, renewal, features, support</td></tr>
+    <tr><td>employees</td><td class="num serif">32</td><td class="num serif">85 KB</td><td class="serif" style="padding-left:6mm">HR records: summary, career, performance, compensation</td></tr>
+    <tr><td>products</td><td class="num serif">8</td><td class="num serif">35 KB</td><td class="serif" style="padding-left:6mm">Product summaries: features, pricing, roadmap</td></tr>
+    <tr class="total"><td>Total</td><td class="num serif">76</td><td class="num serif">≈300 KB</td><td class="serif" style="padding-left:6mm">About 75k tokens; <strong>189 chunks</strong> after ingestion</td></tr>
+  </table>
+  <h3>Goals</h3>
+  <table>
+    <tr><th style="width:62%">Goal</th><th>Status</th></tr>
+    <tr><td class="serif">Answer paraphrased and follow-up questions correctly, and handle exact identifiers reliably.</td><td class="serif"><span class="ok">Met.</span> Answer correctness 0.98 on 53 cases (section 09).</td></tr>
+    <tr><td class="serif">Cite the sources behind every answer, and say "I don't know" when the knowledge base has no answer.</td><td class="serif"><span class="ok">Met.</span> 8 of 8 unanswerable cases refused; 95% of bullet points cited.</td></tr>
+    <tr><td class="serif">Keep the database in sync automatically when a document is added, changed or deleted.</td><td class="serif"><span class="ok">Met.</span> Git push → S3 → ingest, tested for add and delete.</td></tr>
+    <tr><td class="serif">Cost close to nothing while idle, with no fixed-cost infrastructure.</td><td class="serif"><span class="ok">Met.</span> Aurora scales to zero; everything else is per request.</td></tr>
+    <tr><td class="serif">A reusable chat frontend that connects to the API through a single endpoint setting.</td><td class="serif"><span class="ok">Met.</span> The <code>rag-ui-cpw</code> package (D16).</td></tr>
+  </table>
+  <p>Out of scope: per-user access control, non-markdown formats, and scale beyond thousands of documents. Protecting a <em>publicly hosted</em> frontend is an open item (section 10).</p>
+</section>
+
+<!-- ======================= 02 ARCHITECTURE ======================= -->
+<section>
+  <h2><span class="n">02</span>Architecture overview</h2>
+  <figure>
+    <svg id="fig-arch" viewBox="0 0 760 560"></svg>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>Compute</span>
+      <span><i style="background:var(--store)"></i>Storage and database</span>
+      <span><i style="background:var(--ai)"></i>AWS AI service</span>
+      <span><i style="background:var(--sec)"></i>Security, messaging, monitoring</span>
+      <span><i style="background:var(--out)"></i>Outside AWS</span>
+    </div>
+    <figcaption><span class="fig">FIG. 01</span>System overview. Solid arrows carry requests and data; dashed arrows are secret reads. Both Lambdas run outside the VPC and reach Aurora through the Data API. Only the Next.js server can call the chat API, because it holds the signing keys.</figcaption>
+  </figure>
+  <table>
+    <tr><th style="width:20%">Component</th><th style="width:36%">Service</th><th>Role</th></tr>
+    <tr><td>Document store</td><td class="serif">S3, versioned, Block Public Access on</td><td class="serif">Source of truth for the markdown files; emits change events</td></tr>
+    <tr><td>Publishing</td><td class="serif">GitHub Actions, OIDC role <span class="new">NEW</span></td><td class="serif">Copies changed <code>knowledge-base/*.md</code> files from Git to S3 on every push to <code>main</code></td></tr>
+    <tr><td>Ingest function</td><td class="serif">Lambda (Python 3.13, arm64), outside the VPC</td><td class="serif">Chunks, embeds and upserts one document per S3 event</td></tr>
+    <tr><td>Failed-event queue</td><td class="serif">SQS, as the Lambda on-failure destination</td><td class="serif">Keeps events that still fail after retries</td></tr>
+    <tr><td>Vector database</td><td class="serif">Aurora PostgreSQL 17 Serverless v2 with pgvector and the Data API</td><td class="serif">Chunks, vectors and full-text index; hybrid search</td></tr>
+    <tr><td>Chat API</td><td class="serif">Lambda with the Lambda Web Adapter; Function URL with response streaming and <code>AWS_IAM</code> auth</td><td class="serif">Rewrites, retrieves, reranks, generates and streams</td></tr>
+    <tr><td>Chat proxy</td><td class="serif">Next.js server route (<code>createChatProxy</code>) <span class="new">NEW</span></td><td class="serif">Signs requests with an invoke-only IAM user's keys; streams the answer to the browser</td></tr>
+    <tr><td>Reranker</td><td class="serif">Amazon Bedrock Rerank, Cohere Rerank 3.5</td><td class="serif">Re-orders candidate chunks by relevance</td></tr>
+    <tr><td>Secrets</td><td class="serif">Secrets Manager</td><td class="serif">Database credentials (used by the Data API) and the OpenAI key</td></tr>
+    <tr><td>Monitoring</td><td class="serif">CloudWatch Logs, alarms and SNS email <span class="new">NEW</span></td><td class="serif">Alerts on failed ingestion and on chat errors</td></tr>
+    <tr><td>Models</td><td class="serif">OpenAI API</td><td class="serif"><code>text-embedding-3-small</code>; <code>gpt-4.1-mini</code> for rewriting and answers</td></tr>
+    <tr><td>Frontend</td><td class="serif">Next.js app <code>chatbotv2</code> with the <code>rag-ui-cpw</code> package <span class="new upd">UPDATED</span></td><td class="serif">Branded chat UI; citations, expandable sources, starter questions</td></tr>
+  </table>
+</section>
+
+<!-- ======================= 03 INGESTION ======================= -->
+<section>
+  <h2><span class="n">03</span>Ingestion and publishing</h2>
+  <figure>
+    <svg id="fig-ingest" viewBox="0 0 760 300"></svg>
+    <figcaption><span class="fig">FIG. 02</span>Ingestion of one document. Steps 01 to 08 run in the Ingest Lambda for each S3 event, or in <code>ingest.py</code> for every document during a full re-index.</figcaption>
+  </figure>
+
+  <h3>Publishing from Git <span class="new">NEW</span></h3>
+  <p>Authors edit the markdown files under <code>knowledge-base/</code> in the repository. On a push to <code>main</code> that touches that folder, the workflow <code>.github/workflows/sync-knowledge-base.yml</code> asks Git which <code>.md</code> files the push added, changed or deleted, and uploads or deletes exactly those objects. Each one fires the S3 event above. A manual run, or a push whose previous commit is missing (a force-push), mirrors the whole folder with <code>aws s3 sync --delete</code> instead. See D17.</p>
+
+  <h3>Chunking rules</h3>
+  <table>
+    <tr><th style="width:20%">Rule</th><th style="width:38%">Value</th><th>Reason</th></tr>
+    <tr><td>Primary split</td><td class="serif">Markdown headings</td><td class="serif">Sections are already self-contained (Terms, Renewal, Pricing)</td></tr>
+    <tr><td>Body budget</td><td class="serif">At most 500 tokens (cl100k tokenizer)</td><td class="serif">Specific enough to retrieve precisely, large enough to keep context</td></tr>
+    <tr><td>Long sections</td><td class="serif">Split at paragraph, then line, then sentence; 60-token overlap</td><td class="serif">Tables and lists stay whole unless that is impossible</td></tr>
+    <tr><td>Small subsections</td><td class="serif">Packed with siblings under the same top-level heading</td><td class="serif">Nine short product features become one chunk, not nine</td></tr>
+    <tr><td>Tiny leftovers</td><td class="serif">Under 60 tokens, merged into a neighbour</td><td class="serif">Fragments are poor search targets on their own</td></tr>
+    <tr><td>Title</td><td class="serif">Last H1 before the first section</td><td class="serif">Skips generic labels such as "HR Record" in favour of the real name</td></tr>
+  </table>
+  <h3>Context header</h3>
+  <p>Every chunk is stored and embedded with a header, so a fragment always says which document and section it came from.</p>
+<pre>Document: Contract with Advantage Medical Coverage for Healthllm (Client contract)
+Section: Terms
+
+3. **Payment Terms**: Advantage Medical Coverage agrees to make monthly payments of $15,000 ...</pre>
+
+  <h3>Reliability rules</h3>
+  <table>
+    <tr><th style="width:24%">Concern</th><th>Rule</th></tr>
+    <tr><td>Duplicate or late events</td><td class="serif">S3 delivers events at least once and possibly out of order. The Lambda always re-reads the current object, and deletes the document if it no longer exists.</td></tr>
+    <tr><td>Wasted embeddings</td><td class="serif">Chunks whose content hash and embedding model are unchanged are skipped.</td></tr>
+    <tr><td>Partial writes</td><td class="serif">One transaction per document: advisory lock on <code>doc_path</code>, upsert changed chunks, delete chunks beyond the new count.</td></tr>
+    <tr><td>Lost events</td><td class="serif">Two retries, then the event lands in the SQS queue; an alarm emails as soon as the queue holds a message.</td></tr>
+    <tr><td>Paused database</td><td class="serif">Data API calls retry while an auto-paused cluster resumes (about 15 to 20 seconds).</td></tr>
+  </table>
+
+  <h3>Code structure</h3>
+  <table>
+    <tr><th style="width:22%">File</th><th>Responsibility</th></tr>
+    <tr><td><code>ingest_core.py</code></td><td class="serif">All logic: parse, chunk, header, hash, embed, Data API writes. Independent of its caller.</td></tr>
+    <tr><td><code>ingest.py</code></td><td class="serif">Command-line tool. Source <code>--local &lt;folder&gt;</code> or <code>--s3</code>; mode <code>--preview</code> (chunks only), <code>--search-test "question"</code> (in memory) or <code>--store</code>, optionally with <code>--prune</code> to delete documents missing from the source.</td></tr>
+    <tr><td><code>lambda_ingest.py</code></td><td class="serif">S3 event handler: re-reads the current object, then stores or deletes that one document.</td></tr>
+    <tr><td><code>build_lambda.ps1</code></td><td class="serif">Builds the Lambda zip, including the tokenizer file so nothing is downloaded at run time.</td></tr>
+  </table>
+</section>
+
+<!-- ======================= 04 QUERY ======================= -->
+<section>
+  <h2><span class="n">04</span>Query pipeline</h2>
+  <figure>
+    <svg id="fig-query" viewBox="0 0 760 360"></svg>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>Compute</span>
+      <span><i style="background:var(--store)"></i>Storage and database</span>
+      <span><i style="background:var(--ai)"></i>AWS AI service</span>
+      <span><i style="background:var(--out)"></i>Outside AWS</span>
+    </div>
+    <figcaption><span class="fig">FIG. 03</span>Answering one chat message. Steps 02 and 03 run as a single SQL statement; step 04 keeps the RRF order if the reranker fails.</figcaption>
+  </figure>
+
+  <h3>Step 01: query rewriting</h3>
+  <p>This step runs only when history exists. It uses the last six messages, each cut to 1,500 characters. The rewritten query drives search and reranking. The answer model receives the user's own words, the conversation and a note of how the question was interpreted.</p>
+  <table>
+    <tr><th style="width:34%">Conversation so far</th><th style="width:26%">Latest message</th><th>Search query</th></tr>
+    <tr><td class="serif">Asked "What is Bizllm?"</td><td class="serif">How much does it cost?</td><td class="serif">How much does Bizllm cost?</td></tr>
+    <tr><td class="serif">Asked about Bizllm</td><td class="serif">Compare it with Homellm</td><td class="serif">Compare Bizllm with Homellm</td></tr>
+    <tr><td class="serif">Asked about Bizllm</td><td class="serif">What is Carllm?</td><td class="serif">What is Carllm? <em>(new topic, kept as is)</em></td></tr>
+    <tr><td class="serif">Discussed contract HL-2025-0124</td><td class="serif">When does it renew?</td><td class="serif">When does contract HL-2025-0124 renew?</td></tr>
+    <tr><td class="serif"><em>First message</em></td><td class="serif">What is Bizllm?</td><td class="serif"><em>No rewrite call</em></td></tr>
+  </table>
+
+  <h3>Steps 02 and 03: hybrid search and Reciprocal Rank Fusion</h3>
+  <p>Each chunk scores <code>1 / (60 + rank)</code> in every list it appears in, and the scores are summed. Ranks are used instead of raw scores because vector distances and text-rank scores sit on different scales. Chunks that both searches agree on rise to the top.</p>
+  <table>
+    <tr><th style="width:46%">Payment terms of HL-2025-0124?</th><th class="num">Vector rank</th><th class="num">Keyword rank</th><th class="num">RRF score</th></tr>
+    <tr><td class="serif">A. HL-2025-0124, Payment Terms</td><td class="num serif">3</td><td class="num serif">1</td><td class="num serif"><strong>0.0323</strong></td></tr>
+    <tr><td class="serif">C. HL-2025-0124, Renewal</td><td class="num serif">9</td><td class="num serif">2</td><td class="num serif">0.0306</td></tr>
+    <tr><td class="serif">B. HL-2025-0131, Payment Terms (wrong contract)</td><td class="num serif">1</td><td class="num serif">not found</td><td class="num serif">0.0164</td></tr>
+    <tr><td class="serif">D. Healthllm product, Pricing</td><td class="num serif">2</td><td class="num serif">not found</td><td class="num serif">0.0161</td></tr>
+  </table>
+  <p><strong>Keyword ordering, as built.</strong> PostgreSQL's <code>ts_rank_cd</code> does not know how rare a word is. With a plain OR query, a word found everywhere ("insurellm", "contract") outranks the rare word that matters ("ceo", a contract number). The keyword list therefore puts chunks containing <em>all</em> the query's words first and chunks containing <em>some</em> of them second, each group ordered by rank. The OR group still finds chunks when no chunk has every word ("How much does Bizllm cost?": no chunk contains "cost").</p>
+<pre>WITH semantic AS (
+  SELECT id, row_number() OVER (ORDER BY embedding &lt;=&gt; :qvec) AS r
+  FROM chunks ORDER BY embedding &lt;=&gt; :qvec LIMIT 20
+), keyword AS (
+  SELECT c.id, row_number() OVER (
+           ORDER BY (c.tsv @@ q.all_terms) DESC, ts_rank_cd(c.tsv, q.any_term) DESC) AS r
+  FROM chunks c,
+       (SELECT websearch_to_tsquery('english', :qtext) AS all_terms,
+               replace(websearch_to_tsquery('english', :qtext)::text,
+                       ' &amp; ', ' | ')::tsquery AS any_term) q
+  WHERE c.tsv @@ q.any_term
+  ORDER BY (c.tsv @@ q.all_terms) DESC, ts_rank_cd(c.tsv, q.any_term) DESC LIMIT 20
+)
+SELECT c.id, c.doc_path, c.title, c.heading, c.content,
+       coalesce(1.0/(60+s.r), 0) + coalesce(1.0/(60+k.r), 0) AS rrf_score
+FROM semantic s FULL OUTER JOIN keyword k ON s.id = k.id
+JOIN chunks c ON c.id = coalesce(s.id, k.id)
+ORDER BY rrf_score DESC, c.id LIMIT 25;</pre>
+
+  <h3>Step 04: reranking</h3>
+  <ul>
+    <li>Input: the rewritten query and the 25 candidates, each with its context header. Billing is per query, so all 25 are scored.</li>
+    <li>Output: the best 8 chunks, with at most 2 from the same document, so one long document cannot fill every slot. No score threshold is applied (D10).</li>
+    <li>On failure the error is logged and the RRF order is kept, so answers get slightly worse but the chat never breaks.</li>
+  </ul>
+  <h3>Steps 05 and 06: generation and streaming</h3>
+  <ul>
+    <li>The system prompt lists numbered, source-labelled chunks. The model answers only from them, cites each fact right after it as [n], and otherwise says it doesn't know. Grounding rules: see D11.</li>
+    <li>Messages sent: the system prompt, the last six history messages, and the <strong>original</strong> user message plus "(Interpreted as: …)" when it was rewritten.</li>
+    <li>Stream format: <code>data: {"content": "..."}</code> events, then <code>data: {"sources": [...]}</code> (number, document, section, score and a 600-character snippet), then <code>data: [DONE]</code>. Errors after streaming has started are sent as <code>data: {"error": "..."}</code>.</li>
+    <li>Each request writes one JSON log line: question, rewritten query, whether reranking ran, the passages with rerank scores, time per stage, time to first token, and any error.</li>
+  </ul>
+</section>
+
+<!-- ======================= 05 DECISION LOG ======================= -->
+<section>
+  <h2><span class="n">05</span>Decision log</h2>
+
+  <div class="decision">
+    <div class="dl-id">D01</div><div class="dl-title">Raw documents live in a versioned S3 bucket</div>
+    <div class="dl-key">Decision</div><div>S3 is the source of truth for the markdown files. The database is derived from it and can always be rebuilt.</div>
+    <div class="dl-key">Alternatives</div><div>Files bundled with the application; documents stored only in the database.</div>
+    <div class="dl-key">Rationale</div><div>S3 events trigger ingestion automatically. Versioning gives history and rollback, and editing documents is decoupled from deploying code.</div>
+    <div class="dl-key">Consequences</div><div>Documents are published from Git by GitHub Actions (D17). <code>ingest.py --s3 --store --prune</code> reconciles the database with the bucket if they ever drift.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D02</div><div class="dl-title">Vector store: PostgreSQL with pgvector on Aurora Serverless v2</div>
+    <div class="dl-key">Decision</div><div>One Aurora PostgreSQL Serverless v2 cluster (PostgreSQL 17, 0 to 2 ACU, auto-pause after 5 minutes) with pgvector stores all chunks, vectors and full-text indexes.</div>
+    <div class="dl-key">Alternatives</div><div>OpenSearch Serverless, which has a high minimum monthly cost. Bedrock Knowledge Bases with S3 Vectors, which is managed but offers little chunking control and no hybrid keyword search. Vector-only databases. Plain RDS PostgreSQL, which lacks the Data API (see D03).</div>
+    <div class="dl-key">Rationale</div><div>The data mixes prose with exact identifiers such as contract number HL-2025-0124, people, products and clients. pgvector gives semantic search, keyword search and metadata filters in one SQL query, and the dataset is small (189 chunks).</div>
+    <div class="dl-key">Consequences</div><div>The first request after an idle period waits about 15 to 20 seconds while the cluster resumes. The schema and SQL are maintained in-house.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D03</div><div class="dl-title">Database access through the RDS Data API, with Lambdas outside the VPC</div>
+    <div class="dl-key">Decision</div><div>Both Lambdas (ingest and chat) call the database through the Data API over HTTPS, authenticated with IAM and a Secrets Manager secret. Neither Lambda is attached to the VPC.</div>
+    <div class="dl-key">Alternatives</div><div>Lambdas in the VPC with a NAT Gateway (about $30+ per month, fixed). VPC endpoints with Bedrock embeddings. A publicly accessible database, rejected outright.</div>
+    <div class="dl-key">Rationale</div><div>The Lambdas need both the internet (OpenAI) and the database. The Data API reaches the database over HTTPS without a NAT Gateway and without exposing the database.</div>
+    <div class="dl-key">Consequences</div><div>Requires Aurora rather than RDS. Statements use named parameters, and vectors are passed as text and cast to <code>vector</code>. Each call adds tens of milliseconds, which is acceptable here.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D04</div><div class="dl-title">Embedding model: OpenAI text-embedding-3-small, 1536 dimensions</div>
+    <div class="dl-key">Decision</div><div>All chunks and queries are embedded with <code>text-embedding-3-small</code>. The model name is stored on every row.</div>
+    <div class="dl-key">Alternatives</div><div>Amazon Titan Text Embeddings v2, which keeps everything in AWS. text-embedding-3-large, with higher cost and larger vectors.</div>
+    <div class="dl-key">Rationale</div><div>OpenAI is already used for generation, quality is strong for the cost, and embedding the full knowledge base costs under $0.01.</div>
+    <div class="dl-key">Consequences</div><div>OpenAI is a dependency at ingest and query time. The model name is part of the change check, so after changing the model the next <code>ingest.py --s3 --store</code> re-embeds every chunk, and vectors from different models are never mixed.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D05</div><div class="dl-title">Heading-aware chunking with context headers</div>
+    <div class="dl-key">Decision</div><div>Split on markdown headings, then pack small sibling subsections together. Long sections are split at paragraph, line and then sentence boundaries to at most 500 body tokens, with 60 tokens of overlap, and chunks under 60 tokens merge into a neighbour. Each chunk starts with <code>Document: &lt;title&gt; (&lt;type&gt;)</code> and <code>Section: &lt;heading path&gt;</code>. The title is the last H1 before the first section, which skips generic labels such as "HR Record" and "Product Summary".</div>
+    <div class="dl-key">Alternatives</div><div>Fixed-size character windows; whole documents; exactly one chunk per heading regardless of size.</div>
+    <div class="dl-key">Rationale</div><div>Chunks follow how the documents are written (Terms, Renewal, Pricing, Features). The header ties a fragment like "payments due on the 10th" to its contract for embedding, keyword search, reranking and the answer model.</div>
+    <div class="dl-key">Consequences</div><div>The starting values were kept: evaluation reached 100% hit@8 with them (section 09).</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D06</div><div class="dl-title">Incremental, idempotent ingestion</div>
+    <div class="dl-key">Decision</div><div>Each chunk carries a SHA-256 hash, and only new or changed chunks are embedded. Changed chunks are upserted on <code>(doc_path, chunk_index)</code> and leftover chunks deleted in one transaction, guarded by a per-document advisory lock. The Lambda re-reads the current S3 object instead of trusting the event, and events that keep failing go to an SQS queue.</div>
+    <div class="dl-key">Rationale</div><div>S3 delivers events at least once and possibly out of order, so every run must be safe to repeat and must never bring back outdated content.</div>
+    <div class="dl-key">Consequences</div><div>Inserting text early in a document shifts chunk indexes and re-embeds the rest of that document, which is acceptable at this scale. Verified: repeated runs change nothing, and adding and pruning documents works.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D07</div><div class="dl-title">Code structure: one core, two entry points</div>
+    <div class="dl-key">Decision</div><div><code>ingest_core.py</code> holds all logic (parse, chunk, embed, store). <code>ingest.py</code> is the command-line tool for previews, search tests, full re-indexes and pruning. <code>lambda_ingest.py</code> handles S3 events, one file per event.</div>
+    <div class="dl-key">Rationale</div><div>Chunking cannot drift between local and cloud runs, a local preview exercises exactly the Lambda's code, and a full re-index is one command rather than re-uploading every file.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D08</div><div class="dl-title">Query rewriting for follow-up questions</div>
+    <div class="dl-key">Decision</div><div>When chat history exists, one <code>gpt-4.1-mini</code> call at temperature 0 rewrites the latest message into a standalone query, using the last six messages. It only replaces references ("it", "she", "the second one") with plain names and keeps names, numbers and identifiers exactly. The rewrite drives retrieval and reranking; the answer model receives the original message, the history and the interpretation.</div>
+    <div class="dl-key">Rationale</div><div>Follow-ups such as "How much does it cost?" contain no searchable entity. Rewritten, it becomes "How much does Bizllm cost?".</div>
+    <div class="dl-key">Consequences</div><div>Follow-ups gain a few hundred milliseconds, and the rewritten query is logged. The planned safety net (also searching with the original message) was not needed: all 5 follow-up cases in the evaluation pass.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D09</div><div class="dl-title">Hybrid retrieval merged with Reciprocal Rank Fusion</div>
+    <div class="dl-key">Decision</div><div>The top 20 chunks by vector distance and the top 20 by keyword match are fused with RRF (k = 60) into 25 candidates, in a single SQL statement. The keyword list ranks chunks containing all query words above chunks containing only some (section 04).</div>
+    <div class="dl-key">Rationale</div><div>Vector search handles paraphrases ("Who runs the company?"), keyword search handles identifiers and names, and RRF works on ranks, so the two incomparable score scales need no normalisation. The all-words-first ordering makes up for PostgreSQL's ranking ignoring how rare a word is.</div>
+    <div class="dl-key">Consequences</div><div>Retrieval is tuned for recall (hit@25 is 100%); precision is left to the reranker (D10).</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D10</div><div class="dl-title">Reranking with Amazon Bedrock Rerank</div>
+    <div class="dl-key">Decision</div><div>Cohere Rerank 3.5 on Bedrock scores each pairing of the rewritten query with a candidate chunk (header included) across all 25 candidates. The best 8 are kept, at most 2 per document. On any reranker error, the RRF order is used instead.</div>
+    <div class="dl-key">Alternatives</div><div>No reranker. An LLM as reranker, which works anywhere but is slower and less consistent. A self-hosted cross-encoder.</div>
+    <div class="dl-key">Rationale</div><div>A reranker reads question and chunk together, so it orders candidates far more precisely than either search alone. Fewer irrelevant chunks mean fewer wrong answers and more honest "I don't know" replies.</div>
+    <div class="dl-key">Consequences</div><div>Adopted. The chat role needs <code>bedrock:Rerank</code> and <code>bedrock:InvokeModel</code> on the rerank model. A minimum relevance score was not needed, because the stricter answer rules (D11) handle unanswerable questions. If refusals regress, a gate on the top rerank score is the fallback: unanswerable questions scored about 0.41, real answers 0.6 to 0.96. The per-document limit did not fix list questions (section 10) but costs nothing, so it was kept.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D11</div><div class="dl-title">Grounded generation with citations and a streaming API</div>
+    <div class="dl-key">Decision</div><div><code>gpt-4.1-mini</code> answers only from numbered context chunks and cites them as [n]. The API is <code>POST /chat/stream</code> with <code>{message, history}</code>, answering with server-sent events: content events, then a sources event, then <code>[DONE]</code>. Errors arrive as an error event.</div>
+    <div class="dl-key">Grounding rules</div><div>Every fact must carry a citation, and a fact that cannot be cited is not stated. Never guess a name, number or date. Questions about other companies, or information the documents lack, get "I don't know based on the available documents". Each bullet point ends with its own citation. Conflicting values from different documents are all reported. Product questions are answered from the product page first. Greetings get a short reply without citations.</div>
+    <div class="dl-key">Rationale</div><div>Streaming shows the answer as it is written, and citations make it verifiable. The rules were tightened on 1 December 2026 after the model invented a name for another company's CEO; 4 regression cases were added for that failure.</div>
+    <div class="dl-key">Consequences</div><div>The frontend (D16) turns [n] into markers and lists only the sources an answer actually cites, each expandable to its passage.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D12</div><div class="dl-title">Chat API on Lambda outside the VPC</div>
+    <div class="dl-key">Decision</div><div>The FastAPI app runs on Lambda (Python 3.13, arm64, 1,024 MB, 2-minute timeout) with the Lambda Web Adapter, exposed through a Function URL with response streaming and <code>AWS_IAM</code> auth (D15). It reaches Aurora through the Data API, exactly like ingestion.</div>
+    <div class="dl-key">Alternatives</div><div>ECS Fargate, with always-on cost and VPC networking; a virtual machine.</div>
+    <div class="dl-key">Rationale</div><div>One simple network model for both functions, billing per request, and an idle cost of effectively zero.</div>
+    <div class="dl-key">Consequences</div><div>Cold starts add latency to the first request after idle, on top of the Aurora resume (about 20 seconds in total). Warm requests take about 3 seconds for the whole answer. Because errors can occur after the 200 status has been sent, they are reported in the stream and counted from the logs (D18).</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D13</div><div class="dl-title">Secrets and access control</div>
+    <div class="dl-key">Decision</div><div>Database credentials and the OpenAI key live in Secrets Manager, and each Lambda has its own least-privilege IAM role. No secrets are kept in code or in deployed environment files. The only long-lived key is the invoke-only user's, kept in the frontend server's environment (D15). GitHub Actions uses OIDC and stores no AWS keys (D17).</div>
+    <div class="dl-key">Consequences</div><div>Reviewed on 13 December 2026: every permission granted to the roles and the user has been used, and nothing broader was found (section 07).</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D14</div><div class="dl-title">Evaluation-driven tuning</div>
+    <div class="dl-key">Decision</div><div>A test set of 53 cases with expected answers and source documents is measured stage by stage and re-run after every change to chunking, retrieval, prompts or the reranker. Results are saved with their settings so runs can be compared.</div>
+    <div class="dl-key">Rationale</div><div>Without measurement, the effect of a change cannot be told apart from noise.</div>
+    <div class="dl-key">Consequences</div><div>The frozen baseline is recorded in section 09. Each bug found in use gets a regression case.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D15<span class="new">NEW</span></div><div class="dl-title">Chat access through a signing server route, not from the browser</div>
+    <div class="dl-key">Decision</div><div>The Function URL uses <code>AuthType AWS_IAM</code>. The browser calls a same-origin Next.js route (<code>/api/chat</code>), which signs each request with AWS Signature V4 using the keys of the IAM user <code>insurellm-rag-invoker</code>, then streams the answer back. That user may only invoke the chat function through its IAM-authenticated URL. Everything else (secrets, Data API, Bedrock) is done by the Lambda's own role.</div>
+    <div class="dl-key">Alternatives</div><div>A public Function URL restricted by CORS (revision 1). API Gateway with an API key or Cognito. Keys in the browser, rejected outright.</div>
+    <div class="dl-key">Rationale</div><div>CORS only restrains well-behaved browsers; anyone can call a public URL directly. With IAM auth, unsigned requests get 403 before reaching the code, and the keys never leave the server.</div>
+    <div class="dl-key">Consequences</div><div>CORS no longer matters: even a browser's preflight request is unsigned and rejected, and the Function URL's CORS setting is off. The app's own CORS middleware is now unused and is to be removed at the next redeploy. The invoker key is long-lived and must be rotated (every 90 days) and kept server-side wherever the frontend is hosted. Anyone who can open the frontend can use the chat, so a publicly hosted frontend needs its own protection (section 10).</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D16<span class="new">NEW</span></div><div class="dl-title">A reusable chat package: rag-ui-cpw</div>
+    <div class="dl-key">Decision</div><div>The frontend is a React package with two entry points. <code>ChatInterface</code> streams SSE answers, renders markdown with [n] markers and cited-only, expandable sources, and has stop, retry, copy, clear, starter prompts, theming and editable labels. <code>rag-ui-cpw/server</code> exports <code>createChatProxy</code>, the signing route of D15. The <code>chatbotv2</code> app uses it with an Insurellm-branded layout and installs it from a tarball committed under <code>chatbotv2/vendor/</code>.</div>
+    <div class="dl-key">Alternatives</div><div>Copying the component into each app (the first chatbot did this); publishing to the public npm registry.</div>
+    <div class="dl-key">Rationale</div><div>One tested component and one proxy for every RAG frontend; the app only supplies an endpoint, texts and a theme. The committed tarball installs anywhere the repository is cloned, including hosting platforms.</div>
+    <div class="dl-key">Consequences</div><div>Updating the package means rebuilding the tarball, copying it into <code>vendor/</code> and running <code>npm install</code>. The package's default styles assume a dark assistant bubble; <code>chatbotv2</code> overrides them under its own class name.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D17<span class="new">NEW</span></div><div class="dl-title">Publishing the knowledge base with GitHub Actions</div>
+    <div class="dl-key">Decision</div><div>The <code>knowledge-base/</code> folder in Git is edited like code. On a push to <code>main</code> that touches it, a workflow signs in to AWS through GitHub's OIDC provider as the role <code>insurellm-rag-kb-deploy</code>, uploads the <code>.md</code> files that Git reports as added or changed, and deletes the ones it reports as removed. A manual run, or a force-push, mirrors the whole folder with <code>aws s3 sync --delete</code>. Runs never overlap.</div>
+    <div class="dl-key">Alternatives</div><div>Plain <code>aws s3 sync</code> on every push: a fresh checkout gives every file a new modification time, so all 76 files would be re-uploaded and re-ingested each time, and <code>--size-only</code> misses same-size edits such as $6,000 → $7,000. Long-lived AWS keys stored as GitHub secrets. Uploading by hand.</div>
+    <div class="dl-key">Rationale</div><div>Documents get review, history and blame from Git. Only changed files trigger ingestion. No AWS keys exist outside AWS. The role trusts only this repository's <code>main</code> branch and may only list, upload and delete under <code>knowledge-base/</code> in the bucket.</div>
+    <div class="dl-key">Consequences</div><div>GitHub's OIDC subject now includes numeric IDs (<code>repo:OWNER@&lt;owner id&gt;/REPO@&lt;repo id&gt;:ref:refs/heads/main</code>), but the IAM console's wizard writes the old name-only format. The trust policy must use the ID form, which also stops a renamed or re-created repository from using the role. If a run fails with "Not authorized to perform sts:AssumeRoleWithWebIdentity", the failed event in CloudTrail shows the subject that was sent. Tested end to end for an added and a deleted document.</div>
+  </div>
+
+  <div class="decision">
+    <div class="dl-id">D18<span class="new">NEW</span></div><div class="dl-title">Operations: alarms and log retention</div>
+    <div class="dl-key">Decision</div><div>An SNS topic (<code>insurellm-rag-alerts</code>) emails the owner. Alarm <code>insurellm-rag-ingest-failures</code> fires when the failed-event queue holds any message. A metric filter counts chat log lines that carry an error (<code>{ $.event = "chat" &amp;&amp; $.error = "*" }</code>) into <code>InsurellmRAG/ChatErrors</code>, and alarm <code>insurellm-rag-chat-errors</code> fires on any. Both Lambda log groups keep 30 days.</div>
+    <div class="dl-key">Rationale</div><div>A failed ingest leaves the chatbot quietly answering from outdated content. Chat errors after streaming has started still return status 200, so Lambda's built-in Errors metric never sees them. Logs hold users' questions, so they should not be kept forever.</div>
+    <div class="dl-key">Consequences</div><div>The ingest alarm stays red until the failed messages expire (6 hours) or are purged, so it keeps reminding until someone looks. Both alarms and the email delivery fit in the free tier.</div>
+  </div>
+</section>
+
+<!-- ======================= 06 DATA MODEL ======================= -->
+<section>
+  <h2><span class="n">06</span>Data model</h2>
+  <p>A single table holds everything retrieval needs. The generated <code>tsv</code> column ranks title matches above heading matches above body matches. Built as designed; it holds 189 rows.</p>
+<pre>CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE chunks (
+  id              bigserial PRIMARY KEY,
+  doc_path        text NOT NULL,          -- e.g. products/Bizllm.md
+  doc_type        text NOT NULL,          -- company | contracts | employees | products
+  title           text NOT NULL,
+  heading         text NOT NULL,          -- e.g. Features > 3. Cyber Risk Assessment
+  chunk_index     int  NOT NULL,
+  content         text NOT NULL,          -- context header + chunk text
+  token_count     int  NOT NULL,
+  content_hash    text NOT NULL,
+  embedding_model text NOT NULL,
+  embedding       vector(1536) NOT NULL,
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  tsv tsvector GENERATED ALWAYS AS (
+        setweight(to_tsvector('english', title),   'A') ||
+        setweight(to_tsvector('english', heading), 'B') ||
+        setweight(to_tsvector('english', content), 'C')) STORED,
+  UNIQUE (doc_path, chunk_index)
+);
+CREATE INDEX ON chunks USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX ON chunks USING gin (tsv);
+CREATE INDEX ON chunks (doc_type);</pre>
+  <p>At about 200 rows an exact scan is already fast. The HNSW index starts to matter once the table grows into the tens of thousands of chunks.</p>
+
+  <!-- ======================= 07 SECURITY ======================= -->
+  <h2><span class="n">07</span>Security and operations</h2>
+  <table>
+    <tr><th style="width:22%">Area</th><th>Control, as built</th></tr>
+    <tr><td>Database exposure</td><td class="serif">Aurora is reachable only through the Data API (IAM and Secrets Manager). No inbound database port is opened.</td></tr>
+    <tr><td>Ingest role</td><td class="serif">Read <code>knowledge-base/*</code> in the bucket (plus list, so a missing object reads as "not found"), use the Data API on the cluster including transactions, read the two secrets, send to the SQS queue, write logs.</td></tr>
+    <tr><td>Chat role</td><td class="serif">Run statements through the Data API, read the two secrets, <code>bedrock:Rerank</code>, and <code>bedrock:InvokeModel</code> on the Cohere Rerank 3.5 model only, write logs.</td></tr>
+    <tr><td>Chat API access</td><td class="serif">Function URL with <code>AWS_IAM</code> auth; unsigned requests, including CORS preflights, get 403. Only the invoke-only user <code>insurellm-rag-invoker</code> (no console login, one access key) can call it, from the frontend server (D15).</td></tr>
+    <tr><td>Publishing role</td><td class="serif"><code>insurellm-rag-kb-deploy</code>: assumable only through GitHub OIDC by this repository's <code>main</code> branch; may only list, upload and delete under <code>knowledge-base/</code> (D17).</td></tr>
+    <tr><td>S3</td><td class="serif">Block Public Access on, versioning on, encryption at rest with S3-managed keys.</td></tr>
+    <tr><td>Observability</td><td class="serif">Per request: original and rewritten query, passages with rerank scores, latency of each stage, time to first token, error. Logs are kept for 30 days.</td></tr>
+    <tr><td>Alerting</td><td class="serif">Email through SNS on any failed ingestion and on any chat error (D18).</td></tr>
+    <tr><td>Cost guard</td><td class="serif">A $10 per month AWS Budget alarm, created before any other resource.</td></tr>
+    <tr><td>IAM review</td><td class="serif">13 December 2026: IAM's last-accessed data shows every service granted to the ingest role, chat role and invoker user in use, and every resource scoped to this project. Optional tightenings: replace <code>AWSLambdaBasicExecutionRole</code> (which can write to any log group) with a policy for each function's own log group, and write the account ID instead of <code>*</code> in resource ARNs.</td></tr>
+  </table>
+</section>
+
+<!-- ======================= 08 COST ======================= -->
+<section>
+  <h2><span class="n">08</span>Cost profile</h2>
+  <table>
+    <tr><th style="width:24%">Item</th><th style="width:24%">When idle</th><th>When used</th></tr>
+    <tr><td>Aurora Serverless v2</td><td class="serif">Storage only while paused</td><td class="serif">Per capacity-hour while active</td></tr>
+    <tr><td>Lambda (ingest, chat)</td><td class="serif">$0</td><td class="serif">Per request and duration</td></tr>
+    <tr><td>S3, SQS</td><td class="serif">Cents</td><td class="serif">Negligible at this volume</td></tr>
+    <tr><td>Secrets Manager</td><td class="serif">Small fixed fee per secret</td><td class="serif">Per API call, cached in warm Lambdas</td></tr>
+    <tr><td>Bedrock Rerank</td><td class="serif">$0</td><td class="serif">Per rerank request (up to 100 documents each)</td></tr>
+    <tr><td>OpenAI</td><td class="serif">$0</td><td class="serif">Full knowledge-base embedding under $0.01; per message one query embedding, up to one rewrite, one answer</td></tr>
+    <tr><td>CloudWatch, SNS</td><td class="serif">$0</td><td class="serif">Two alarms and email alerts are within the free tier; logs are cents at 30-day retention</td></tr>
+    <tr><td>GitHub Actions</td><td class="serif">$0</td><td class="serif">About 15 seconds per knowledge-base push, within the free minutes</td></tr>
+    <tr><td>Frontend hosting</td><td class="serif">Not decided</td><td class="serif">Planned on Vercel (section 10)</td></tr>
+    <tr><td><em>NAT Gateway</em></td><td class="serif"><em>About $30+ per month, fixed</em></td><td class="serif"><em>Avoided by D03</em></td></tr>
+  </table>
+</section>
+
+<!-- ======================= 09 EVALUATION ======================= -->
+<section>
+  <h2><span class="n">09</span>Evaluation</h2>
+  <p>The test set (<code>rag/eval/cases.json</code>) holds 53 cases, each a question or short conversation with its expected answer and source documents: 15 facts, 8 pricing, 8 unanswerable, 5 contract, 5 follow-up, 4 look-alike names, 3 identifiers, 3 lists, 1 ambiguous and 1 negative. <code>evaluate.py</code> measures each stage, and <code>gpt-4.1</code> judges correctness and faithfulness, listing any claim the passages don't support.</p>
+  <table>
+    <tr><th style="width:16%">Stage</th><th style="width:44%">Metric</th><th>If it fails</th></tr>
+    <tr><td>Rewrite</td><td class="serif">The rewritten query contains the right names and IDs</td><td class="serif">Improve the rewrite prompt or the history window</td></tr>
+    <tr><td>Retrieval</td><td class="serif">An expected document within the 25 RRF candidates (hit@25)</td><td class="serif">Fix chunking or search; reranking cannot recover a missing chunk</td></tr>
+    <tr><td>Rerank</td><td class="serif">An expected document within the 8 passages (hit@8), share of expected documents found (recall@8), and MRR@8</td><td class="serif">Adjust top-n or the per-document limit</td></tr>
+    <tr><td>Answer</td><td class="serif">Correctness and faithfulness (LLM judge); "I don't know" on unanswerable cases; share of bullet points with their own citation</td><td class="serif">Change the prompt; send fewer, better chunks</td></tr>
+  </table>
+  <h3>Baseline, 1 December 2026</h3>
+  <div class="two">
+    <table>
+      <tr><th>Metric</th><th class="num">Result</th></tr>
+      <tr><td>hit@25</td><td class="num serif">100%</td></tr>
+      <tr><td>hit@8</td><td class="num serif">100%</td></tr>
+      <tr><td>recall@8</td><td class="num serif">0.98</td></tr>
+      <tr><td>MRR@8</td><td class="num serif">0.93</td></tr>
+    </table>
+    <table>
+      <tr><th>Metric</th><th class="num">Result</th></tr>
+      <tr><td>Correctness (0 to 1)</td><td class="num serif">0.98</td></tr>
+      <tr><td>Faithful answers</td><td class="num serif">52 / 53</td></tr>
+      <tr><td>Unanswerable refused</td><td class="num serif">8 / 8</td></tr>
+      <tr><td>Bullet points cited</td><td class="num serif">41 / 43</td></tr>
+    </table>
+  </div>
+  <p>Median latency for the whole pipeline, including the full answer, is 2.8 seconds on a warm system. The only answers below full marks are list questions, each scored 0.5 (section 10). Settings: 20 vector and 20 keyword candidates, RRF k = 60, 25 to the reranker, 8 kept, <code>gpt-4.1-mini</code>.</p>
+</section>
+
+<!-- ======================= 10 OPEN ITEMS ======================= -->
+<section>
+  <h2><span class="n">10</span>Open items</h2>
+  <h3>Settled during the build</h3>
+  <table>
+    <tr><th style="width:26%">Item</th><th>Decided</th></tr>
+    <tr><td>AWS region</td><td class="serif">us-east-1 (N. Virginia), which offers Cohere Rerank 3.5 on Bedrock. Everything runs there.</td></tr>
+    <tr><td>Aurora PostgreSQL version</td><td class="serif">17.9, with pgvector 0.8.1</td></tr>
+    <tr><td>Minimum capacity</td><td class="serif">0 ACU with a 5-minute auto-pause (maximum 2 ACU). Raise to 0.5 temporarily to stay warm for a demo.</td></tr>
+    <tr><td>Tuning values</td><td class="serif">Chunks of at most 500 tokens, 60 overlap, 60 minimum; 20 + 20 candidates, 25 to the reranker, 8 kept, at most 2 per document; no rerank threshold.</td></tr>
+  </table>
+  <h3>Still open</h3>
+  <table>
+    <tr><th style="width:26%">Item</th><th style="width:20%">Decide when</th><th>Notes</th></tr>
+    <tr><td>Frontend hosting and access</td><td class="serif">Before going public</td><td class="serif">Planned on Vercel with root directory <code>chatbotv2</code> and the four <code>CHAT_API_*</code> variables. A public URL lets anyone spend on the backend and read HR records, so the site needs protection: a shared password checked by the Next.js app, or the host's paid protection.</td></tr>
+    <tr><td>List questions</td><td class="serif">Next quality work</td><td class="serif">"All Bizllm clients" found 2 of 4 and "everyone in Austin" 6 of 10. The reranker prefers overview pages. Candidate fix: a structured lookup by <code>doc_type</code> and title for list-shaped questions.</td></tr>
+    <tr><td>Infrastructure as code</td><td class="serif">Before production</td><td class="serif">Everything was created in the console and CLI. AWS SAM or CDK now that the design is proven.</td></tr>
+    <tr><td>Unused CORS middleware</td><td class="serif">Next chat redeploy</td><td class="serif">Remove it from <code>rag/app.py</code>, together with the <code>ALLOWED_ORIGINS</code> setting (D15).</td></tr>
+    <tr><td>Invoker key rotation</td><td class="serif">By 28 February 2027</td><td class="serif">Then every 90 days. Update the frontend's environment at the same time.</td></tr>
+    <tr><td>IAM tightenings</td><td class="serif">Optional</td><td class="serif">Log-group-scoped logging policies; account IDs in ARNs (section 07).</td></tr>
+  </table>
+</section>
+
+<!-- ======================= 11 ORDER ======================= -->
+<section>
+  <h2><span class="n">11</span>Implementation order</h2>
+  <table>
+    <tr><th style="width:6%">#</th><th style="width:62%">Step</th><th>Status</th></tr>
+    <tr><td>1</td><td class="serif">AWS account basics: IAM user, CLI profile, region, and a budget alarm.</td><td class="serif"><span class="ok">Done</span></td></tr>
+    <tr><td>2</td><td class="serif">S3 bucket (versioned, private), then upload the knowledge base.</td><td class="serif"><span class="ok">Done</span></td></tr>
+    <tr><td>3</td><td class="serif">Aurora Serverless v2 with the Data API enabled; apply the schema.</td><td class="serif"><span class="ok">Done</span></td></tr>
+    <tr><td>4</td><td class="serif"><code>ingest_core.py</code> and <code>ingest.py</code>; inspect the preview, then load the database.</td><td class="serif"><span class="ok">Done</span></td></tr>
+    <tr><td>5</td><td class="serif"><code>lambda_ingest.py</code> with the S3 trigger and SQS failure destination; confirm that editing one file updates only that document.</td><td class="serif"><span class="ok">Done</span>, 28 Nov</td></tr>
+    <tr><td>6</td><td class="serif">Retrieval: rewrite, hybrid search and RRF, tested with direct queries.</td><td class="serif"><span class="ok">Done</span></td></tr>
+    <tr><td>7</td><td class="serif">Evaluation set and baseline, then reranking measured against it.</td><td class="serif"><span class="ok">Done</span>, 1 Dec</td></tr>
+    <tr><td>8</td><td class="serif">Chat API (<code>/chat/stream</code> with sources) on Lambda behind a Function URL, and a chat page.</td><td class="serif"><span class="ok">Done</span>, 1 Dec</td></tr>
+    <tr><td>9</td><td class="serif">Hardening: CORS, logging, alarms and an IAM review.</td><td class="serif"><span class="ok">Done</span>, 13 Dec</td></tr>
+    <tr><td>10</td><td class="serif">Reusable frontend package and the branded <code>chatbotv2</code> app <span class="new">NEW</span></td><td class="serif"><span class="ok">Done</span>, 9 Dec</td></tr>
+    <tr><td>11</td><td class="serif">Knowledge-base publishing with GitHub Actions <span class="new">NEW</span></td><td class="serif"><span class="ok">Done</span>, 9 Dec</td></tr>
+    <tr><td>12</td><td class="serif">Host the frontend, with access protection.</td><td class="serif">Next</td></tr>
+    <tr><td>13</td><td class="serif">List questions; infrastructure as code.</td><td class="serif">Later</td></tr>
+  </table>
+
+  <!-- ======================= 12 INVENTORY ======================= -->
+  <h2 style="break-before: page"><span class="n">12</span>As-built inventory</h2>
+  <p>All AWS resources are in us-east-1.</p>
+  <table>
+    <tr><th style="width:27%">Resource</th><th>Configuration</th></tr>
+    <tr><td>S3 bucket</td><td class="serif"><code>insurellm-rag-kb-chamod-2026</code>: versioned, private, SSE-S3; documents under <code>knowledge-base/{company,contracts,employees,products}/</code>. Event notification to the ingest Lambda for <code>knowledge-base/</code> <code>*.md</code>, created and removed.</td></tr>
+    <tr><td>Aurora cluster</td><td class="serif"><code>insurellm-rag-db</code>: PostgreSQL 17.9, Serverless v2 0 to 2 ACU, 5-minute auto-pause, Data API on; database <code>rag</code>; master password managed by Secrets Manager.</td></tr>
+    <tr><td>Secrets</td><td class="serif"><code>insurellm-rag/openai</code> (<code>OPENAI_API_KEY</code>) and the cluster's managed <code>rds!cluster-…</code> secret.</td></tr>
+    <tr><td>Ingest Lambda</td><td class="serif"><code>insurellm-rag-ingest</code>: Python 3.13, arm64, 512 MB, 5 minutes; handler <code>lambda_ingest.handler</code>; 2 retries, then <code>insurellm-rag-ingest-failures</code> (SQS, 6-hour retention). Role <code>insurellm-rag-ingest-role</code>. Built with <code>rag/build_lambda.ps1</code>.</td></tr>
+    <tr><td>Chat Lambda</td><td class="serif"><code>insurellm-rag-chat</code>: Python 3.13, arm64, 1,024 MB, 2 minutes; Lambda Web Adapter layer, handler <code>run.sh</code>, response streaming; Function URL with <code>AWS_IAM</code> auth. Role <code>insurellm-rag-chat-role</code>. Built with <code>rag/build_chat.ps1</code>; deployed by uploading the zip.</td></tr>
+    <tr><td>IAM</td><td class="serif">Invoke-only user <code>insurellm-rag-invoker</code>; GitHub OIDC provider and role <code>insurellm-rag-kb-deploy</code>; the two Lambda roles above.</td></tr>
+    <tr><td>Monitoring</td><td class="serif">SNS topic <code>insurellm-rag-alerts</code> (email); alarms <code>insurellm-rag-ingest-failures</code> and <code>insurellm-rag-chat-errors</code>; metric filter <code>chat-errors</code>; log groups kept for 30 days.</td></tr>
+    <tr><td>Repository</td><td class="serif"><code>rag/</code> pipeline, API and evaluation; <code>knowledge-base/</code> documents; <code>chatbotv2/</code> frontend; <code>.github/workflows/sync-knowledge-base.yml</code>.</td></tr>
+  </table>
+</section>
+
+<script>
+/* ---------- Tiny SVG diagram helpers ---------- */
+const NS = "http://www.w3.org/2000/svg";
+const COL = { compute: "#c8402a", store: "#2f5f5f", ai: "#b8860b", sec: "#6b4e8a", out: "#8a857a" };
+function el(svg, tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  svg.appendChild(e); return e;
+}
+function defs(svg) {
+  const d = el(svg, "defs", {});
+  const m = document.createElementNS(NS, "marker");
+  Object.entries({ id: "ah", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" })
+    .forEach(([k, v]) => m.setAttribute(k, v));
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", "#1c1c1c");
+  m.appendChild(p); d.appendChild(m);
+  const m2 = m.cloneNode(true); m2.setAttribute("id", "ahs"); m2.firstChild.setAttribute("fill", COL.sec); d.appendChild(m2);
+}
+function box(svg, { x, y, w, h, c, title, lines = [], num }) {
+  el(svg, "rect", { x, y, width: w, height: h, fill: "#fff", stroke: "#1c1c1c", "stroke-width": 1 });
+  el(svg, "rect", { x, y, width: w, height: 4, fill: COL[c] });
+  const n = lines.length, lh = 11.5;
+  const top = y + h / 2 - ((n * lh) + 14) / 2 + 13;
+  el(svg, "text", { x: x + w / 2, y: top, "text-anchor": "middle", "font-family": "Barlow", "font-weight": 600, "font-size": 11.5, fill: "#1c1c1c" }, title);
+  lines.forEach((t, i) => el(svg, "text", { x: x + w / 2, y: top + 14 + i * lh, "text-anchor": "middle", "font-family": "Barlow", "font-size": 9, fill: "#3a3a3a", "letter-spacing": "0.02em" }, t));
+  if (num) {
+    el(svg, "rect", { x: x - 6, y: y - 8, width: 18, height: 14, fill: "#1c1c1c" });
+    el(svg, "text", { x: x + 3, y: y + 2.5, "text-anchor": "middle", "font-family": "Barlow", "font-weight": 600, "font-size": 8, fill: "#fff" }, num);
+  }
+}
+function arrow(svg, pts, { dashed = false, label, lx, ly, anchor = "middle", both = false } = {}) {
+  const a = { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: dashed ? COL.sec : "#1c1c1c", "stroke-width": 1, "marker-end": dashed ? "url(#ahs)" : "url(#ah)" };
+  if (dashed) a["stroke-dasharray"] = "4 3";
+  if (both) a["marker-start"] = "url(#ah)";
+  el(svg, "polyline", a);
+  if (label) el(svg, "text", { x: lx, y: ly, "text-anchor": anchor, "font-family": "Barlow", "font-size": 8.5, fill: "#3a3a3a", "letter-spacing": "0.03em" }, label);
+}
+function region(svg, x, y, w, h, label) {
+  el(svg, "rect", { x, y, width: w, height: h, fill: "#f7f5f0", stroke: "#a39e93", "stroke-dasharray": "2 3" });
+  el(svg, "text", { x: x + 14, y: y + h - 10, "font-family": "Barlow", "font-size": 8, "font-weight": 600, "letter-spacing": "0.2em", fill: "#8a857a" }, label);
+}
+
+/* ---------- FIG 01: architecture ---------- */
+(() => {
+  const s = document.getElementById("fig-arch"); defs(s);
+  region(s, 160, 20, 445, 525, "AWS · US-EAST-1");
+  box(s, { x: 10, y: 40, w: 125, h: 58, c: "out", title: "Browser", lines: ["chatbotv2 UI", "rag-ui-cpw ChatInterface"] });
+  box(s, { x: 10, y: 150, w: 125, h: 70, c: "out", title: "Next.js server", lines: ["/api/chat route", "createChatProxy", "holds invoker keys"] });
+  box(s, { x: 182, y: 45, w: 170, h: 62, c: "compute", title: "Chat API Lambda", lines: ["FastAPI + Web Adapter", "Function URL, AWS_IAM, streaming"] });
+  box(s, { x: 420, y: 45, w: 165, h: 52, c: "ai", title: "Bedrock Rerank", lines: ["Cohere Rerank 3.5"] });
+  box(s, { x: 182, y: 180, w: 150, h: 62, c: "sec", title: "Secrets Manager", lines: ["DB credentials", "OpenAI key"] });
+  box(s, { x: 400, y: 160, w: 185, h: 82, c: "store", title: "Aurora Serverless v2", lines: ["PostgreSQL 17 + pgvector", "Data API over HTTPS", "scales to zero when idle"] });
+  box(s, { x: 628, y: 170, w: 122, h: 66, c: "out", title: "OpenAI API", lines: ["embeddings", "query rewrite", "answers"] });
+  box(s, { x: 182, y: 395, w: 150, h: 62, c: "store", title: "S3 bucket", lines: ["knowledge-base/*.md", "versioned, private"] });
+  box(s, { x: 372, y: 395, w: 128, h: 62, c: "compute", title: "Ingest Lambda", lines: ["chunk, embed,", "upsert"] });
+  box(s, { x: 522, y: 395, w: 68, h: 62, c: "sec", title: "SQS", lines: ["failed", "events"] });
+  box(s, { x: 372, y: 478, w: 218, h: 48, c: "sec", title: "CloudWatch alarms → SNS email", lines: ["ingest failures · chat errors"] });
+  box(s, { x: 10, y: 380, w: 115, h: 70, c: "out", title: "GitHub", lines: ["push to main", "Actions workflow", "OIDC role"] });
+  box(s, { x: 10, y: 480, w: 115, h: 46, c: "out", title: "Docs author", lines: ["edits .md in Git"] });
+
+  arrow(s, [[50, 98], [50, 150]], { both: true, label: "same-origin, SSE", lx: 56, ly: 118, anchor: "start" });
+  arrow(s, [[135, 185], [150, 185], [150, 76], [182, 76]], { label: "SigV4", lx: 146, ly: 140, anchor: "end" });
+  arrow(s, [[352, 71], [420, 71]], { label: "rerank", lx: 386, ly: 65 });
+  arrow(s, [[330, 107], [450, 160]], { label: "Data API", lx: 405, ly: 125, anchor: "start" });
+  arrow(s, [[257, 107], [257, 180]], { dashed: true, label: "reads secrets", lx: 263, ly: 148, anchor: "start" });
+  arrow(s, [[300, 45], [300, 30], [689, 30], [689, 170]], {});
+  ["rewrite,", "embed,", "answer"].forEach((t, i) =>
+    el(s, "text", { x: 695, y: 70 + i * 11, "font-family": "Barlow", "font-size": 8.5, fill: "#3a3a3a" }, t));
+  arrow(s, [[67, 480], [67, 450]], {});
+  arrow(s, [[125, 425], [182, 425]], { label: "put / delete", lx: 153, ly: 418 });
+  arrow(s, [[332, 425], [372, 425]], { label: "S3 event", lx: 352, ly: 418 });
+  arrow(s, [[500, 425], [522, 425]], {});
+  arrow(s, [[460, 395], [460, 242]], { label: "Data API", lx: 466, ly: 330, anchor: "start" });
+  arrow(s, [[485, 395], [485, 370], [689, 370], [689, 236]], { label: "embed chunks", lx: 695, ly: 300, anchor: "start" });
+  arrow(s, [[390, 395], [390, 211], [332, 211]], { dashed: true });
+  arrow(s, [[556, 457], [556, 478]], {});
+})();
+
+/* ---------- FIG 02: ingestion ---------- */
+(() => {
+  const s = document.getElementById("fig-ingest"); defs(s);
+  const W = 150, H = 62, xs = [12, 210, 408, 598], y1 = 110, y2 = 215;
+  box(s, { x: xs[0], y: y1, w: W, h: H, c: "store", title: "S3 event", lines: ["ObjectCreated / Removed"], num: "01" });
+  box(s, { x: xs[1], y: y1, w: W, h: H, c: "compute", title: "Read current object", lines: ["never trust the event payload"], num: "02" });
+  box(s, { x: xs[2], y: y1, w: W, h: H, c: "compute", title: "Parse markdown", lines: ["title + heading sections"], num: "03" });
+  box(s, { x: xs[3], y: y1, w: W, h: H, c: "compute", title: "Chunk", lines: ["pack small, split long", "≤500 tokens, 60 overlap"], num: "04" });
+  box(s, { x: xs[3], y: y2, w: W, h: H, c: "compute", title: "Add context header", lines: ["Document + Section"], num: "05" });
+  box(s, { x: xs[2], y: y2, w: W, h: H, c: "compute", title: "Compare hashes", lines: ["skip unchanged chunks"], num: "06" });
+  box(s, { x: xs[1], y: y2, w: W, h: H, c: "out", title: "Embed changed", lines: ["OpenAI, batches of 100"], num: "07" });
+  box(s, { x: xs[0], y: y2, w: W, h: H, c: "store", title: "One transaction", lines: ["lock, upsert,", "delete leftovers"], num: "08" });
+  box(s, { x: xs[1], y: 12, w: W, h: 48, c: "store", title: "Delete document", lines: ["remove all chunks of doc_path"] });
+  arrow(s, [[xs[1] + W / 2, y1], [xs[1] + W / 2, 60]], { dashed: true, label: "object missing", lx: xs[1] + W / 2 + 6, ly: 88, anchor: "start" });
+  for (let i = 0; i < 3; i++) arrow(s, [[xs[i] + W, y1 + H / 2], [xs[i + 1], y1 + H / 2]]);
+  arrow(s, [[xs[3] + W / 2, y1 + H], [xs[3] + W / 2, y2]]);
+  for (let i = 3; i > 0; i--) arrow(s, [[xs[i], y2 + H / 2], [xs[i - 1] + W, y2 + H / 2]]);
+})();
+
+/* ---------- FIG 03: query ---------- */
+(() => {
+  const s = document.getElementById("fig-query"); defs(s);
+  region(s, 405, 12, 345, 240, "ONE SQL STATEMENT ON AURORA");
+  box(s, { x: 12, y: 105, w: 145, h: 54, c: "out", title: "Question", lines: ["+ chat history"] });
+  box(s, { x: 225, y: 100, w: 140, h: 64, c: "out", title: "Rewrite query", lines: ["only with history", "→ standalone query"], num: "01" });
+  box(s, { x: 425, y: 30, w: 150, h: 60, c: "store", title: "Vector search", lines: ["pgvector, top 20"], num: "02" });
+  box(s, { x: 425, y: 160, w: 150, h: 62, c: "store", title: "Keyword search", lines: ["all words first, then any", "full-text, top 20"], num: "02" });
+  box(s, { x: 595, y: 95, w: 145, h: 64, c: "store", title: "RRF merge", lines: ["Σ 1/(60 + rank)", "→ top 25 candidates"], num: "03" });
+  box(s, { x: 595, y: 268, w: 145, h: 70, c: "ai", title: "Rerank", lines: ["Bedrock Cohere Rerank 3.5", "→ best 8 chunks,", "at most 2 per document"], num: "04" });
+  box(s, { x: 345, y: 268, w: 190, h: 70, c: "out", title: "Generate answer", lines: ["question + interpretation", "+ last 6 messages", "+ numbered chunks"], num: "05" });
+  box(s, { x: 12, y: 268, w: 270, h: 70, c: "compute", title: "Stream to browser (SSE)", lines: ["content … sources … [DONE]", "errors as an error event"], num: "06" });
+  arrow(s, [[157, 132], [225, 132]]);
+  arrow(s, [[365, 120], [425, 60]], { label: "embed query", lx: 392, ly: 80, anchor: "end" });
+  arrow(s, [[365, 145], [425, 190]], { label: "query text", lx: 392, ly: 182, anchor: "end" });
+  arrow(s, [[575, 60], [640, 60], [640, 95]]);
+  arrow(s, [[575, 190], [640, 190], [640, 159]]);
+  arrow(s, [[705, 159], [705, 268]], {});
+  ["if rerank fails:", "keep RRF order"].forEach((t, i) =>
+    el(s, "text", { x: 699, y: 208 + i * 11, "text-anchor": "end", "font-family": "Barlow", "font-size": 8.5, fill: "#3a3a3a" }, t));
+  arrow(s, [[595, 303], [535, 303]]);
+  arrow(s, [[345, 303], [282, 303]]);
+})();
+</script>
+</body>
+</html>
