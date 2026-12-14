@@ -1,11 +1,11 @@
 # Builds build\chat-lambda.zip for the chat API Lambda (Python 3.13, arm64, Lambda Web Adapter).
-# Run from the rag folder:   .\build_chat.ps1   (uses rag\.venv, whichever venv is active)
+# Run from rag_BE\backend_lambda:   .\build_chat.ps1   (uses rag_BE\.venv, whichever venv is active)
 $ErrorActionPreference = "Stop"
 
 $root  = $PSScriptRoot
 # Always use this project's venv, whichever venv happens to be active in the terminal.
-$py    = Join-Path $root ".venv\Scripts\python.exe"
-if (-not (Test-Path $py)) { throw "rag venv not found at $py - create it first (py -3.13 -m venv .venv)" }
+$py    = Join-Path (Split-Path $root -Parent) ".venv\Scripts\python.exe"   # rag_BE\.venv, shared with backend_tests
+if (-not (Test-Path $py)) { throw "venv not found at $py - create it in rag_BE first (py -3.13 -m venv .venv)" }
 $build = Join-Path $root "build\chat"
 $pkg   = Join-Path $build "package"
 $zip   = Join-Path $root "build\chat-lambda.zip"

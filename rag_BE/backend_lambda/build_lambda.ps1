@@ -1,10 +1,10 @@
 # Builds build\ingest-lambda.zip for the ingest Lambda (Python 3.13, arm64).
-# Run from the rag folder:   .\build_lambda.ps1   (uses rag\.venv, whichever venv is active)
+# Run from rag_BE\backend_lambda:   .\build_lambda.ps1   (uses rag_BE\.venv, whichever venv is active)
 $ErrorActionPreference = "Stop"
 
 $root  = $PSScriptRoot
-$py    = Join-Path $root ".venv\Scripts\python.exe"
-if (-not (Test-Path $py)) { throw "rag venv not found at $py - create it first (py -3.13 -m venv .venv)" }
+$py    = Join-Path (Split-Path $root -Parent) ".venv\Scripts\python.exe"   # rag_BE\.venv, shared with backend_tests
+if (-not (Test-Path $py)) { throw "venv not found at $py - create it in rag_BE first (py -3.13 -m venv .venv)" }
 $build = Join-Path $root "build\ingest"
 $pkg   = Join-Path $build "package"
 $zip   = Join-Path $root "build\ingest-lambda.zip"

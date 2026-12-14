@@ -26,6 +26,7 @@ from pathlib import Path
 
 import boto3
 
+import _lambda_path  # noqa: F401  (puts ../backend_lambda on sys.path)
 import retrieval
 from ingest_core import Db, openai_client
 from pipeline import CHAT_MODEL, Retrieved, _context_block, rewrite_question, stream_answer

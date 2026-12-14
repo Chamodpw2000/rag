@@ -11,6 +11,7 @@ import time
 
 import boto3
 
+import _lambda_path  # noqa: F401  (puts ../backend_lambda on sys.path)
 from ingest_core import Db, openai_client
 from pipeline import retrieve, sources_of, stream_answer
 

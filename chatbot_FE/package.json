@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "next": "16.3.5",
-    "rag-ui-cpw": "file:vendor/rag-ui-cpw-0.1.0.tgz",
+    "rag-ui-cpw": "^0.1.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

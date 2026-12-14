@@ -1,7 +1,7 @@
 """Command-line ingestion.
 
 Source (pick one):
-    --local ..\\knowledge-base     markdown files in a local folder
+    --local ..\\..\\knowledge-base     markdown files in a local folder
     --s3                          markdown files under s3://<bucket>/knowledge-base/ (the source of truth)
 
 Mode (pick one):
@@ -11,7 +11,7 @@ Mode (pick one):
     --store --prune               ...and also delete chunks of documents that no longer exist in the source
 
 Examples:
-    python ingest.py --local ..\\knowledge-base --preview
+    python ingest.py --local ..\\..\\knowledge-base --preview
     python ingest.py --s3 --store --prune --profile rag
 """
 import argparse
@@ -20,6 +20,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+import _lambda_path  # noqa: F401  (puts ../backend_lambda on sys.path)
 from ingest_core import (EMBEDDING_DIM, EMBEDDING_MODEL, KB_BUCKET, KB_PREFIX, MAX_TOKENS, MIN_TOKENS,
                          Chunk, Db, StoreResult, chunk_document, count_tokens, delete_document,
                          doc_path_from_key, embed_texts, list_db_documents, list_s3_keys,
