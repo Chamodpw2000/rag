@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stage</title>
+<!-- Slides and the diagram camera for the demo video. record.mjs drives it through window.stage. -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1366px; height: 668px; overflow: hidden; font-family: "Segoe UI", Arial, sans-serif; }
+  #__wt_cursor { display: none !important; }
+  .view { position: absolute; inset: 0; display: none; }
+  .view.on { display: block; }
+
+  /* slides */
+  #slide { background: radial-gradient(1200px 600px at 75% 15%, #16335c 0%, #0b1b33 55%, #081427 100%); color: #fff; }
+  #slide .inner { position: absolute; left: 110px; right: 110px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+  #slide .rise { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .8, .2, 1); }
+  #slide.in .rise { opacity: 1; transform: none; }
+  #slide.in .rise:nth-child(2) { transition-delay: .15s; }
+  #slide.in .rise:nth-child(3) { transition-delay: .3s; }
+  #slide.in .rise:nth-child(4) { transition-delay: .45s; }
+  #slide.in .rise:nth-child(5) { transition-delay: .6s; }
+  #slide.in .rise:nth-child(6) { transition-delay: .75s; }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 30px; }
+  .brand img { width: 46px; height: 46px; }
+  .brand span { font-size: 15px; letter-spacing: .22em; color: #7dd3c0; font-weight: 600; }
+  h1 { font-size: 54px; line-height: 1.08; margin: 0 0 18px; font-weight: 700; letter-spacing: -.01em; }
+  h1 em { font-style: normal; color: #34d399; }
+  .sub { font-size: 24px; color: #c7d2e3; margin: 0 0 34px; }
+  .chips { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 44px; }
+  .chips b { font-weight: 500; font-size: 15px; padding: 7px 14px; border: 1px solid #2c4a74; border-radius: 999px; color: #dbe5f3; background: rgba(255, 255, 255, .04); }
+  .by { font-size: 22px; font-weight: 600; }
+  .by small { display: block; font-size: 14px; font-weight: 400; color: #8ea2bf; margin-top: 8px; }
+  .links { font-size: 24px; line-height: 2; margin-bottom: 40px; }
+  .links span { display: inline-block; width: 150px; color: #8ea2bf; font-size: 18px; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 8px; height: 6px; background: linear-gradient(90deg, #f97316, #f59e0b 40%, #34d399); }
+
+  /* diagram camera */
+  #diagram { background: #fff; }
+  #cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; transition: transform 1.25s cubic-bezier(.45, 0, .25, 1); }
+  #cam img { display: block; }
+  #hl { position: absolute; border: 3px solid #f97316; border-radius: 10px; opacity: 0; pointer-events: none;
+        box-shadow: 0 0 0 4000px rgba(15, 23, 42, .10), 0 0 0 6px rgba(249, 115, 22, .18);
+        transition: opacity .5s ease, left 1.25s cubic-bezier(.45, 0, .25, 1), top 1.25s cubic-bezier(.45, 0, .25, 1), width 1.25s cubic-bezier(.45, 0, .25, 1), height 1.25s cubic-bezier(.45, 0, .25, 1), border-width 1.25s; }
+  #hl.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="slide" class="view"><div class="inner"></div><div class="bar"></div></div>
+<div id="diagram" class="view"><div id="cam"><img id="img" alt=""><div id="hl"></div></div></div>
+<script>
+  // K: the SVG is laid out K times larger than its own units, so zoomed views stay sharp (Chrome rasterises an
+  // <img> SVG at its layout size, not at the zoomed size).
+  const W = 1366, H = 668, MAX_ZOOM = 1.6, PAD = 36, K = 2;
+  const ICON = '../chatbot_FE/app/icon.svg';
+  const SLIDES = {
+    intro: `
+      <div class="brand rise"><img src="${ICON}" alt=""><span>PORTFOLIO PROJECT · DEMO</span></div>
+      <h1 class="rise">Insurellm RAG:<br><em>Knowledge Assistant</em> on AWS</h1>
+      <p class="sub rise">Hybrid retrieval · reranking · streaming on serverless AWS</p>
+      <div class="chips rise"><b>S3</b><b>Lambda + Web Adapter</b><b>Aurora PostgreSQL + pgvector</b><b>Bedrock · Cohere Rerank</b><b>OpenAI</b><b>Next.js on Vercel</b></div>
+      <div class="by rise">By Chamod Wanigasekara<small>Narration: AI-generated voice</small></div>`,
+    outro: `
+      <div class="brand rise"><img src="${ICON}" alt=""><span>INSURELLM RAG</span></div>
+      <h1 class="rise">Thank you</h1>
+      <div class="links rise"><div><span>Live demo</span>rag-smoky-nine.vercel.app</div><div><span>Code + design</span>github.com/Chamodpw2000/rag</div></div>
+      <div class="by rise">By Chamod Wanigasekara<small>Narration: AI-generated voice</small></div>`,
+  };
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === id));
+  let size = [W, H];
+
+  function place(r, animate = true) {
+    const cam = $('cam'), hl = $('hl');
+    cam.style.transition = animate ? '' : 'none';
+    hl.style.transition = animate ? '' : 'none';
+    const box = r ?? { x: 0, y: 0, w: size[0], h: size[1] };
+    const p = r ? PAD : 10;
+    const s = Math.min(W / (box.w + 2 * p), H / (box.h + 2 * p), r ? MAX_ZOOM : 9) / K;
+    // Centre the region, but keep the picture on screen where it is larger than the screen.
+    const cx = (box.x + box.w / 2) * K, cy = (box.y + box.h / 2) * K;
+    const clampAxis = (c, full, view) => {
+      const t = view / 2 - c * s;
+      if (full * s <= view) return (view - full * s) / 2;
+      return Math.min(0, Math.max(view - full * s, t));
+    };
+    cam.style.transform = `translate(${clampAxis(cx, size[0] * K, W)}px, ${clampAxis(cy, size[1] * K, H)}px) scale(${s})`;
+    // An outline that is not showing yet appears in place, instead of sliding in from where it was last.
+    if (r && !hl.classList.contains('on')) { hl.style.transition = 'opacity .5s ease'; requestAnimationFrame(() => requestAnimationFrame(() => { hl.style.transition = ''; })); }
+    if (r) {
+      Object.assign(hl.style, { left: `${(r.x - 6) * K}px`, top: `${(r.y - 6) * K}px`, width: `${(r.w + 12) * K}px`, height: `${(r.h + 12) * K}px`, borderWidth: `${3 / s}px`, borderRadius: `${10 / s}px` });
+    }
+    hl.classList.toggle('on', !!r);
+    if (!animate) { cam.getBoundingClientRect(); cam.style.transition = ''; hl.style.transition = ''; }
+  }
+
+  window.stage = {
+    /** A slide, drawn but not yet animated in (go() does that, after the sync flash). */
+    slide(kind) { $('slide').classList.remove('in'); $('slide').querySelector('.inner').innerHTML = SLIDES[kind]; show('slide'); },
+    go() { $('slide').classList.add('in'); },
+    /** Show a diagram fitted to the screen; resolves when the picture has loaded. */
+    diagram(src, w, h) {
+      size = [w, h];
+      const img = $('img');
+      img.width = w * K; img.height = h * K;
+      show('diagram');
+      place(null, false);
+      return new Promise((ok) => { if (img.getAttribute('src') === src && img.complete) ok(); else { img.onload = () => ok(); img.src = src; } });
+    },
+    /** Fly the camera to a region of the diagram (diagram units) and outline it; null = the whole diagram. */
+    focus(r) { place(r, true); },
+  };
+</script>
+</body>
+</html>

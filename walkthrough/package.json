@@ -1,0 +1,18 @@
+{
+  "name": "insurellm-rag-walkthrough",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Records the narrated demo video of the Insurellm RAG assistant",
+  "scripts": {
+    "tts": "node tts.mjs",
+    "record": "node record.mjs",
+    "video": "node make-video.mjs",
+    "all": "node tts.mjs && node record.mjs && node make-video.mjs"
+  },
+  "devDependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "ffprobe-static": "^3.1.0",
+    "playwright": "1.49.1"
+  }
+}
